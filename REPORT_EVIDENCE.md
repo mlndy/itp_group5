@@ -2,42 +2,43 @@
 
 ## Current Completeness-Gate Evidence
 
-The current evidence is produced by the Engineering guarded-generation run. It validates scheduling safety, fixed-session handling and stakeholder visual timetable exports, but the stricter Template 2 completeness gate is blocked.
+The current evidence is produced by the Engineering guarded-generation run. It validates scheduling safety, fixed-session handling, stakeholder visual timetable exports and the stricter Template 2 completeness gate.
 
 Final scheduling evidence:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 96.72%
-Coverage of total recorded demand: 90.23%
+Coverage of schedulable demand: 97.35%
+Coverage of total recorded demand: 89.02%
 ```
 
-The report should use `96.72%` as the scheduling-performance coverage because it measures scheduled occurrences against schedulable demand. The `90.23%` total-recorded-demand figure includes quarantined input records and should be explained as an input-quality and readiness measure.
+The report should use `97.35%` as the scheduling-performance coverage because it measures scheduled occurrences against schedulable demand. The `89.02%` total-recorded-demand figure includes quarantined input records and should be explained as an input-quality and readiness measure.
 
 ## Template 2 Evidence
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-The readiness failure is intentional evidence: unresolved demand is reported rather than hidden or forced into the upload workbook.
+The readiness gate passes at the required minimum of `20` programme-year schedules. Unresolved demand is still reported rather than hidden or forced into the upload workbook.
 
 Evidence workbooks:
 
 - `timetable_scheduler/output_files/final_timetable_engineering_cluster.xlsx`
 - `timetable_scheduler/output_files/Template2_All_Valid_Scheduled_Rows.xlsx`
 - `timetable_scheduler/output_files/Template2_Submission_Ready.xlsx`
+- `timetable_scheduler/output_files/Template2_With_Visuals.xlsx`
 - `timetable_scheduler/generated/template2_submission_validation.xlsx`
 - `timetable_scheduler/generated/template2_programme_year_reconciliation.xlsx`
 - `timetable_scheduler/generated/template2_exclusion_audit.xlsx`
@@ -48,12 +49,12 @@ Evidence workbooks:
 The scheduler exports calendar-style programme, tutor and room views from validated scheduled assignments. This is an output feature only; it does not reinterpret requirements, rerun the scheduler, change fixed-session handling or modify Template 2.
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0
@@ -74,19 +75,19 @@ Visual entries exceed proposed timetable rows because one scheduled assignment m
 The Template 2 all-years hotfix branch was tested with a regenerated guarded Engineering run. The direct saved-workbook audit produced these headline metrics:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Submission-ready Template 2 rows: 212
-Qualifying submission-ready programme-years: 23
+Submission-ready Template 2 rows: 195
+Qualifying submission-ready programme-years: 20
 Template 2 readiness: PASS
 Visual export status: PASS
 ```
 
-Generated artefact hashes from the earlier all-years hotfix validation run are historical and must be regenerated before release because the completeness gate changed the strict Template 2 readiness result:
+The following artefact hashes belong to the earlier all-years hotfix validation and are retained only as historical traceability. They are not the current release evidence; the fresh release package records its own manifest and checksum.
 
 | Artefact | SHA-256 |
 | --- | --- |

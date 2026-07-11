@@ -5,30 +5,30 @@
 Use these as the current scheduling-safety headline figures:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 96.72%
-Coverage of total recorded demand: 90.23%
+Coverage of schedulable demand: 97.35%
+Coverage of total recorded demand: 89.02%
 ```
 
 Speaking note:
 
 ```text
-The scheduler placed 96.72% of schedulable teaching demand while keeping scheduled hard-constraint violations at zero. The lower 90.23% total-recorded-demand figure includes source records quarantined for staff review, so it is not the algorithm success rate.
+The scheduler placed 97.35% of schedulable teaching demand while keeping scheduled hard-constraint violations at zero. The lower 89.02% total-recorded-demand figure includes source records quarantined for staff review, so it is not the algorithm success rate.
 ```
 
 ## Template 2 Readiness Slide
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
@@ -38,7 +38,7 @@ Key framing:
 - The proposed timetable contains valid scheduled rows for review.
 - The submission-ready workbook is stricter and excludes incomplete or unresolved programme-years.
 - Unresolved demand remains visible in reports rather than being hidden in Template 2.
-- The current completeness gate is release-ready because `23` qualifying programme-years meets the required `20`.
+- The current completeness gate is release-ready because `20` qualifying programme-years meets the required `20`.
 
 ## Visual Timetable Workbooks
 
@@ -47,6 +47,7 @@ The prototype creates three operational visual workbooks after a successful Engi
 - `Programme_Timetable_Visuals.xlsx`
 - `Tutor_Timetable_Visuals.xlsx`
 - `Room_Timetable_Visuals.xlsx`
+- `Template2_With_Visuals.xlsx`
 
 Presentation framing:
 
@@ -57,12 +58,12 @@ The timetable is generated once, validated for hard constraints, and then export
 ## Final Visual Counts
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0

@@ -13,13 +13,13 @@ from typing import TypeAlias
 import pandas as pd
 
 from data.models import Assignment, Course
-from engine.demand_metrics import DemandMetrics, build_demand_metrics, consolidated_requirements
+from engine.demand_metrics import DemandMetrics, build_demand_metrics, consolidated_requirements, requirement_key
 from engine.remarks_interpreter import (
     RemarkInterpretation,
     course_remark_requirements,
     hard_enforceable_interpretations,
 )
-from generator.scheduler import schedulable_weeks
+from generator.scheduler import schedulable_course_weeks
 
 OccurrenceKey: TypeAlias = tuple[str, str, str, int, tuple[str, ...], str, object]
 SynthesisedUnscheduled: TypeAlias = tuple[OccurrenceKey, Assignment, str]
@@ -127,31 +127,38 @@ class RemarksComparison:
 
 
 def _course_identity(course: Course) -> tuple[str, str, str, tuple[str, ...], str, object]:
-    """Return the course portion of an occurrence identity."""
-    return (
-        course.module_code.strip().upper(),
-        course.activity.strip().lower(),
-        course.prog_yr.strip(),
-        tuple(course.group_ids),
-        course.source_file.strip(),
-        course.source_row,
-    )
+    """Return the demand-metric portion of an occurrence identity."""
+    module, activity, programme, source_file, groups, weeks, duration = requirement_key(course)
+    return module, activity, programme, groups, source_file, (weeks, duration)
 
 
 def _occurrence_key(course: Course, week: int) -> OccurrenceKey:
     """Return a stable week-level teaching occurrence identity."""
-    module, activity, programme, groups, source_file, source_row = _course_identity(course)
-    return (module, activity, programme, int(week), groups, source_file, source_row)
+    module, activity, programme, groups, source_file, demand_signature = _course_identity(course)
+    return (module, activity, programme, int(week), groups, source_file, demand_signature)
 
 
-def _scheduled_occurrences(assignments: list[Assignment]) -> dict[OccurrenceKey, list[Assignment]]:
-    """Return scheduled week occurrences keyed by stable identity."""
-    rows: dict[OccurrenceKey, list[Assignment]] = {}
+def _scheduled_occurrences(
+    courses: list[Course],
+    assignments: list[Assignment],
+) -> dict[OccurrenceKey, list[Assignment]]:
+    """Return scheduled rows limited to the shared required occurrence pool."""
+    required_counts = Counter(
+        _occurrence_key(course, week)
+        for course in consolidated_requirements(courses)
+        for week in schedulable_course_weeks(course)
+    )
+    candidates: dict[OccurrenceKey, list[Assignment]] = {}
     for assignment in assignments:
         if assignment.room is None or assignment.timeslot is None:
             continue
-        rows.setdefault(_occurrence_key(assignment.course, assignment.timeslot.week), []).append(assignment)
-    return rows
+        key = _occurrence_key(assignment.course, assignment.timeslot.week)
+        candidates.setdefault(key, []).append(assignment)
+    return {
+        key: values[:required_counts[key]]
+        for key, values in candidates.items()
+        if required_counts.get(key, 0) > 0
+    }
 
 
 def _weeks_from_reasons(assignment: Assignment) -> list[int]:
@@ -171,7 +178,7 @@ def _assignment_unscheduled_occurrences(assignments: list[Assignment]) -> dict[O
     for assignment in assignments:
         if assignment.room is not None and assignment.timeslot is not None:
             continue
-        weeks = _weeks_from_reasons(assignment) or schedulable_weeks(assignment.course.teaching_weeks)
+        weeks = _weeks_from_reasons(assignment) or schedulable_course_weeks(assignment.course)
         for week in weeks:
             rows.setdefault(_occurrence_key(assignment.course, week), []).append(assignment)
     return rows
@@ -184,17 +191,22 @@ def _unscheduled_occurrences(
 ) -> tuple[dict[OccurrenceKey, list[Assignment]], list[SynthesisedUnscheduled]]:
     """Return demand-derived unscheduled occurrences and synthetic diagnostics."""
     emitted = _assignment_unscheduled_occurrences(assignments)
-    scheduled = _scheduled_occurrences(assignments)
+    scheduled = _scheduled_occurrences(courses, assignments)
+    remaining_scheduled = {key: len(values) for key, values in scheduled.items()}
+    emitted_positions: dict[OccurrenceKey, int] = {}
     rows: dict[OccurrenceKey, list[Assignment]] = {}
     synthesised: list[SynthesisedUnscheduled] = []
     for course in consolidated_requirements(courses):
-        for week in schedulable_weeks(course.teaching_weeks):
+        for week in schedulable_course_weeks(course):
             key = _occurrence_key(course, week)
-            if scheduled.get(key):
+            if remaining_scheduled.get(key, 0) > 0:
+                remaining_scheduled[key] -= 1
                 continue
             candidates = emitted.get(key, [])
-            if candidates:
-                rows.setdefault(key, []).append(candidates[0])
+            position = emitted_positions.get(key, 0)
+            if position < len(candidates):
+                rows.setdefault(key, []).append(candidates[position])
+                emitted_positions[key] = position + 1
                 continue
             assignment = Assignment(
                 course,
@@ -356,7 +368,8 @@ def _occurrence_identifier(key: OccurrenceKey, assignment: Assignment | None) ->
     """Return a compact identifier for one compared occurrence."""
     course = assignment.course if assignment is not None else None
     source_sheet = course.source_sheet if course is not None else ""
-    return f"{key[5]}:{source_sheet}:{key[6]}:{key[0]}:{key[1]}:week-{key[3]}"
+    source_row = course.source_row if course is not None else ""
+    return f"{key[5]}:{source_sheet}:{source_row}:{key[0]}:{key[1]}:week-{key[3]}"
 
 
 def _diagnostic_row(
@@ -383,7 +396,7 @@ def _diagnostic_row(
         "Actual Attribution": actual_attribution,
         "Source Workbook": course.source_file if course else key[5],
         "Source Sheet": course.source_sheet if course else "",
-        "Source Row": course.source_row if course else key[6],
+        "Source Row": course.source_row if course else "",
         "Reason for Difference": reason,
         "Classification": classification,
     }
@@ -462,8 +475,8 @@ def compare_remark_runs(
     """Compare baseline and remarks-enabled schedules using one demand pool."""
     baseline_metrics = build_demand_metrics(courses, baseline_assignments, input_course_records=input_course_records)
     enhanced_metrics = build_demand_metrics(courses, enhanced_assignments, input_course_records=input_course_records)
-    baseline_scheduled = _scheduled_occurrences(baseline_assignments)
-    enhanced_scheduled = _scheduled_occurrences(enhanced_assignments)
+    baseline_scheduled = _scheduled_occurrences(courses, baseline_assignments)
+    enhanced_scheduled = _scheduled_occurrences(courses, enhanced_assignments)
     baseline_unscheduled, baseline_synthesised = _unscheduled_occurrences(courses, baseline_assignments, "Baseline")
     enhanced_unscheduled, enhanced_synthesised = _unscheduled_occurrences(courses, enhanced_assignments, "Enhanced")
 
@@ -518,11 +531,37 @@ def compare_remark_runs(
         for key in sorted(set(baseline_unscheduled) & set(enhanced_unscheduled))
         for index in range(min(len(baseline_unscheduled[key]), len(enhanced_unscheduled[key])))
     ]
-    improvement_rows = [
-        _improvement_row(key, baseline_unscheduled[key][index], enhanced_scheduled[key][index])
-        for key in sorted(set(baseline_unscheduled) & set(enhanced_scheduled))
-        for index in range(min(len(baseline_unscheduled[key]), len(enhanced_scheduled[key])))
-    ]
+    improvement_rows: list[dict[str, object]] = []
+    for key in sorted(set(baseline_scheduled) | set(enhanced_scheduled)):
+        baseline_scheduled_rows = baseline_scheduled.get(key, [])
+        enhanced_scheduled_rows = enhanced_scheduled.get(key, [])
+        gained_count = max(0, len(enhanced_scheduled_rows) - len(baseline_scheduled_rows))
+        baseline_unscheduled_rows = baseline_unscheduled.get(key, [])
+        for index in range(gained_count):
+            enhanced_index = len(baseline_scheduled_rows) + index
+            enhanced = enhanced_scheduled_rows[enhanced_index]
+            if index < len(baseline_unscheduled_rows):
+                baseline = baseline_unscheduled_rows[index]
+            else:
+                baseline = Assignment(
+                    enhanced.course,
+                    None,
+                    None,
+                    hard_violations=[SYNTHESISED_UNSCHEDULED_REASON],
+                    base_unscheduled_reason=SYNTHESISED_UNSCHEDULED_REASON,
+                )
+                diagnostic_rows.append(
+                    _diagnostic_row(
+                        key,
+                        baseline,
+                        current_status="Enhanced run gained a scheduled occurrence",
+                        expected_attribution="Baseline demand should expose the corresponding unscheduled occurrence",
+                        actual_attribution="No baseline unscheduled occurrence matched this scheduled-count gain",
+                        reason=SYNTHESISED_UNSCHEDULED_REASON,
+                        classification="MISSING_ATTRIBUTION",
+                    )
+                )
+            improvement_rows.append(_improvement_row(key, baseline, enhanced))
 
     counts = Counter(str(row["Attribution Category"]) for row in direct_rows + indirect_rows)
     attribution = {category: int(counts.get(category, 0)) for category in ATTRIBUTION_CATEGORIES}

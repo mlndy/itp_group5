@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
@@ -242,6 +242,8 @@ def export_timetable_visuals(
     tutor_path: Path,
     room_path: Path,
     validation_path: Path,
+    template2_source_path: Path | None = None,
+    template2_visual_path: Path | None = None,
 ) -> VisualExportResult:
     """Export programme, tutor and room visual timetable workbooks."""
     programme_entries = aggregate_visual_entries(build_programme_visual_entries(assignments, programme_rows))
@@ -272,6 +274,14 @@ def export_timetable_visuals(
         groups=_group_rooms(room_entries),
         programme_rows=[],
     )
+    template2_visual_sheets: int | None = None
+    if template2_source_path is not None and template2_visual_path is not None:
+        template2_visual_sheets = export_template2_visual_workbook(
+            template2_source_path=template2_source_path,
+            output_path=template2_visual_path,
+            entries=programme_entries,
+            programme_rows=programme_rows or [],
+        )
 
     validation = validate_visual_exports(
         assignments=assignments,
@@ -283,6 +293,7 @@ def export_timetable_visuals(
         tutor_sheets=tutor_sheets,
         room_sheets=room_sheets,
         programme_rows=programme_rows or [],
+        template2_visual_sheets=template2_visual_sheets,
     )
     result = VisualExportResult(
         programme_path=programme_path,
@@ -357,6 +368,7 @@ def validate_visual_exports(
     tutor_sheets: int,
     room_sheets: int,
     programme_rows: list[dict[str, object]],
+    template2_visual_sheets: int | None = None,
 ) -> dict[str, object]:
     """Return validation rows for exported timetable visuals."""
     scheduled_ids = {scheduled_assignment_id(item) for item in _scheduled_valid_assignments(assignments)}
@@ -426,6 +438,15 @@ def validate_visual_exports(
         },
         {"Workbook": "timetable_visualisation_validation.xlsx", "Status": status, "Issue": "" if status == "PASS" else "Review validation sheets."},
     ]
+    if template2_visual_sheets is not None:
+        export_status.insert(
+            3,
+            {
+                "Workbook": "Template2_With_Visuals.xlsx",
+                "Status": "PASS" if template2_visual_sheets > 0 else "FAIL",
+                "Issue": "" if template2_visual_sheets > 0 else "No programme visual sheets were created.",
+            },
+        )
     return {
         "status": status,
         "summary": _summary_rows(result_stub, len(scheduled_ids)),
@@ -503,6 +524,57 @@ def _export_entity_workbook(
     return len(groups)
 
 
+def export_template2_visual_workbook(
+    *,
+    template2_source_path: Path,
+    output_path: Path,
+    entries: list[VisualTimetableEntry],
+    programme_rows: list[dict[str, object]],
+) -> int:
+    """Copy official Template 2 and append programme visual sheets."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    workbook = load_workbook(template2_source_path)
+    official_sheet_names = list(workbook.sheetnames)
+    timetable_headers = [cell.value for cell in workbook["Timetable"][1]] if "Timetable" in workbook.sheetnames else []
+    groups = _group_programmes(entries)
+    used = set(workbook.sheetnames)
+    visual_sheets = []
+
+    index = workbook.create_sheet(safe_sheet_name("VIS Index", used))
+    visual_sheets.append(index)
+    sheet_map: dict[str, str] = {}
+    for entity in sorted(groups):
+        sheet_name = safe_sheet_name(entity, used, "VIS")
+        sheet_map[entity] = sheet_name
+        sheet = workbook.create_sheet(sheet_name)
+        visual_sheets.append(sheet)
+        _write_entity_sheet(
+            sheet,
+            "Programme Timetables",
+            "programme",
+            entity,
+            groups[entity],
+            programme_rows,
+        )
+    _write_index_sheet(index, "programme", groups, sheet_map, programme_rows)
+
+    legend = workbook.create_sheet(safe_sheet_name("VIS Legend", used))
+    visual_sheets.append(legend)
+    _write_legend_sheet(legend)
+    data = workbook.create_sheet(safe_sheet_name("VIS Data", used))
+    visual_sheets.append(data)
+    _write_structured_data_sheet(data, entries)
+    _style_sheets(visual_sheets)
+    workbook.active = workbook.index(index)
+
+    if workbook.sheetnames[: len(official_sheet_names)] != official_sheet_names:
+        raise ValueError("Official Template 2 worksheet order changed while adding visual sheets")
+    if "Timetable" in workbook.sheetnames and [cell.value for cell in workbook["Timetable"][1]] != timetable_headers:
+        raise ValueError("Official Template 2 Timetable headers changed while adding visual sheets")
+    workbook.save(output_path)
+    return len(groups)
+
+
 def _write_entity_sheet(
     sheet,
     title: str,
@@ -524,6 +596,8 @@ def _write_entity_sheet(
     sheet["A4"] = _entity_summary(entity_type, entity, entries, programme_rows)
     sheet["A5"] = "Legend: Physical, Online, External, FIXED, GENERATED, SHARED. Blocks show valid scheduled assignments only."
     _write_week_grid(sheet, entries, start_row=7)
+    grid_end_row = sheet.max_row
+    grid_end_column = sheet.max_column
     detail_start = max(sheet.max_row + 3, 35)
     sheet.cell(row=detail_start, column=1, value="Structured Detail")
     sheet.cell(row=detail_start, column=1).font = Font(bold=True, size=12)
@@ -542,7 +616,7 @@ def _write_entity_sheet(
     sheet.oddHeader.center.text = f"{title} - {entity}"
     sheet.oddFooter.center.text = "Generated &D &T"
     sheet.oddFooter.right.text = "Page &P of &N"
-    sheet.print_area = f"A1:{get_column_letter(sheet.max_column)}{sheet.max_row}"
+    sheet.print_area = f"A1:{get_column_letter(grid_end_column)}{grid_end_row}"
 
 
 def _write_week_grid(sheet, entries: list[VisualTimetableEntry], start_row: int) -> None:
@@ -635,6 +709,19 @@ def _write_index_sheet(
         sheet_name = str(cell.value)
         cell.hyperlink = f"#{sheet_name}!A1"
         cell.style = "Hyperlink"
+    sheet.sheet_view.showGridLines = False
+    sheet.freeze_panes = "A2"
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_margins.left = 0.25
+    sheet.page_margins.right = 0.25
+    sheet.page_margins.top = 0.5
+    sheet.page_margins.bottom = 0.5
+    sheet.print_title_rows = "1:1"
+    sheet.print_area = f"A1:{get_column_letter(len(columns))}{max(len(rows) + 1, 1)}"
 
 
 def _write_legend_sheet(sheet) -> None:
@@ -677,7 +764,12 @@ def _style_workbook(workbook: Workbook) -> None:
     """Apply readable workbook-wide styling."""
     workbook.properties.created = datetime(2000, 1, 1)
     workbook.properties.modified = datetime(2000, 1, 1)
-    for sheet in workbook.worksheets:
+    _style_sheets(workbook.worksheets)
+
+
+def _style_sheets(sheets: list) -> None:
+    """Apply visual styling only to the supplied worksheets."""
+    for sheet in sheets:
         for row in sheet.iter_rows():
             for cell in row:
                 cell.alignment = Alignment(wrap_text=True, vertical="top")

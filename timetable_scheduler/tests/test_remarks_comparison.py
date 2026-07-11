@@ -154,6 +154,76 @@ def test_comparison_tracks_recoveries_in_reconciliation() -> None:
     assert comparison.attribution_reconciles is True
 
 
+def test_comparison_preserves_duplicate_occurrence_multiplicity() -> None:
+    """One scheduled duplicate must not satisfy every identical requirement."""
+    course = make_course()
+    courses = [course, make_course()]
+    baseline = [Assignment(course, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", 1))]
+    enhanced = [
+        Assignment(course, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", 1)),
+        Assignment(courses[1], Room("R2", 100, "physical"), TimeSlot("Tuesday", "09:00", 1)),
+    ]
+
+    comparison = compare_remark_runs(courses, baseline, enhanced)
+
+    assert comparison.baseline_metrics.unscheduled_teaching_occurrences == 1
+    assert comparison.enhanced_metrics.unscheduled_teaching_occurrences == 0
+    assert len(comparison.enhanced_improvement_rows) == 1
+    assert comparison.attribution_reconciles is True
+
+
+def test_comparison_counts_only_net_duplicate_recoveries() -> None:
+    """Rows scheduled in both runs must not also count as enhanced recoveries."""
+    courses = [make_course(), make_course(), make_course()]
+    baseline = [
+        Assignment(courses[0], Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", 1)),
+    ]
+    enhanced = [
+        Assignment(courses[0], Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", 1)),
+        Assignment(courses[1], Room("R2", 100, "physical"), TimeSlot("Tuesday", "09:00", 1)),
+    ]
+
+    comparison = compare_remark_runs(courses, baseline, enhanced)
+
+    assert comparison.baseline_metrics.unscheduled_teaching_occurrences == 2
+    assert comparison.enhanced_metrics.unscheduled_teaching_occurrences == 1
+    assert len(comparison.enhanced_improvement_rows) == 1
+    assert comparison.attribution_reconciles is True
+
+
+def test_comparison_uses_demand_identity_not_source_row_identity() -> None:
+    """Equivalent demand rows must not appear changed only because source rows differ."""
+    baseline_course = make_course(source_row=4)
+    enhanced_course = make_course(source_row=5)
+    baseline = [
+        Assignment(baseline_course, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", 1)),
+    ]
+    enhanced = [
+        Assignment(enhanced_course, Room("R2", 100, "physical"), TimeSlot("Tuesday", "09:00", 1)),
+    ]
+
+    comparison = compare_remark_runs([baseline_course], baseline, enhanced)
+
+    assert comparison.newly_unscheduled_rows == []
+    assert comparison.enhanced_improvement_rows == []
+    assert comparison.attribution_reconciles is True
+
+
+def test_comparison_ignores_baseline_rows_outside_shared_holiday_demand() -> None:
+    """A remarks-disabled holiday placement is not a loss from the shared demand pool."""
+    course = make_course(teaching_weeks=[8], remarks="Monday, 10am-12pm")
+    baseline = [
+        Assignment(course, Room("R1", 100, "physical"), TimeSlot("Tuesday", "10:00", 8)),
+    ]
+
+    comparison = compare_remark_runs([course], baseline, [])
+
+    assert comparison.baseline_metrics.required_teaching_occurrences == 0
+    assert comparison.enhanced_metrics.required_teaching_occurrences == 0
+    assert comparison.newly_unscheduled_rows == []
+    assert comparison.attribution_reconciles is True
+
+
 def test_comparison_synthesises_missing_unscheduled_placeholders(tmp_path: Path) -> None:
     """Demand-derived unscheduled occurrences should reconcile even without placeholders."""
     output = tmp_path / "remarks_coverage_comparison.xlsx"

@@ -42,6 +42,24 @@ COMMON_COLUMNS = {
     "remarks": ["Remarks", "Remark"],
 }
 
+KNOWN_PROGRAMME_CODES: set[str] = {
+    "ASE", "CEG", "CVE", "DSC", "EDE", "EEE", "EPE", "ESE", "FDT",
+    "ICT", "ISE", "MDME", "MEC", "METS", "NAME", "RSE", "SBE",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class CommonModuleRule:
+    """Programme/year membership for one supplied common-module row."""
+
+    rule_id: str
+    module_codes: tuple[str, ...]
+    year: int | None
+    programmes: tuple[str, ...]
+    excluded_programmes: tuple[str, ...]
+    all_programmes: bool
+    remarks: str = ""
+
 TEMPLATE2_OUTPUT_HEADERS = {
     "module",
     "class type",
@@ -239,7 +257,7 @@ def normalise_delivery_mode(value: object) -> str:
     """Normalise common delivery-mode text while preserving recognisable detail."""
     text = _clean_text(value, default="f2f")
     key = text.casefold().strip()
-    if key in {"f2f", "face to face", "face-to-face", "physical", "in person", "in-person", "campus"}:
+    if key in {"f2f", "ftf", "face to face", "face-to-face", "physical", "in person", "in-person", "campus"}:
         return "f2f"
     if "async" in key:
         return "Online - Asynchronous"
@@ -403,22 +421,60 @@ def _collect_staff_names(row: pd.Series, df: pd.DataFrame) -> list[str]:
     return names
 
 
-def load_common_modules(path: str | Path) -> set[str]:
-    """Load common module codes from the common modules CSV."""
+def _programme_tokens(value: str) -> tuple[str, ...]:
+    """Return recognised programme codes from common-module text."""
+    tokens = re.findall(r"\b[A-Z][A-Z0-9]*\b", value.upper())
+    return tuple(dict.fromkeys(token for token in tokens if token in KNOWN_PROGRAMME_CODES))
+
+
+def load_common_module_rules(path: str | Path) -> list[CommonModuleRule]:
+    """Load structured common-module membership rules from the supplied CSV."""
     path = Path(path)
     if not path.exists():
-        return set()
+        return []
 
-    modules: set[str] = set()
+    rules: list[CommonModuleRule] = []
     with path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
-        for row in reader:
+        for row_number, row in enumerate(reader, start=2):
             module_text = _clean_text(row.get("Module"))
-            for module in re.split(r"[/,;&]+", module_text):
-                clean = module.strip().upper()
-                if clean:
-                    modules.add(clean)
-    return modules
+            module_codes = tuple(
+                dict.fromkeys(
+                    module.strip().upper()
+                    for module in re.split(r"[/,;&]+", module_text)
+                    if module.strip()
+                )
+            )
+            if not module_codes:
+                continue
+            programme_text = _clean_text(row.get("Programmes"))
+            upper_programmes = programme_text.upper()
+            all_programmes = "ALL PROGRAMME" in upper_programmes
+            exclusion_match = re.search(r"EXCEPT\s+([^)+]+(?:[&)][^)+]+)*)", upper_programmes)
+            excluded = _programme_tokens(exclusion_match.group(1)) if exclusion_match else ()
+            programmes = () if all_programmes else _programme_tokens(upper_programmes)
+            year_value = _clean_int(row.get("Year"), default=0)
+            rules.append(
+                CommonModuleRule(
+                    rule_id=f"common-row-{row_number}",
+                    module_codes=module_codes,
+                    year=year_value or None,
+                    programmes=programmes,
+                    excluded_programmes=excluded,
+                    all_programmes=all_programmes or not programmes,
+                    remarks=_clean_text(row.get("Remarks (if any)")),
+                )
+            )
+    return rules
+
+
+def load_common_modules(path: str | Path) -> set[str]:
+    """Load common module codes while preserving the legacy set API."""
+    return {
+        module_code
+        for rule in load_common_module_rules(path)
+        for module_code in rule.module_codes
+    }
 
 
 def _resolve_sheet_name(path: Path, preferred_sheet_name: str) -> tuple[Optional[str], str]:

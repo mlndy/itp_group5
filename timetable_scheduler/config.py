@@ -17,6 +17,7 @@ if not DEFAULT_COURSE_FILE.exists():
     DEFAULT_COURSE_FILE = DEFAULT_ENGINEERING_FOLDER / "2510_DSC.xlsx"
 DEFAULT_ROOM_FILE = INPUT_DIR / "Venue Information(Campus Court).csv"
 DEFAULT_COMMON_MODULE_FILE = INPUT_DIR / "Common Modules(Sheet1).csv"
+AUTHORITATIVE_COMMON_MODULE_SOURCE = "Requirements Template_ENG.xlsx"
 DEFAULT_TEMPLATE2_FILE = INPUT_DIR / "Upload template_System (Template 2).xlsx"
 DEFAULT_CONSTRAINTS_FILE = INPUT_DIR / "TTConstraints_timetline(Constraints).xlsx"
 DEFAULT_UNI_WIDE_MODULE_FILE = INPUT_DIR / "Uni-Wide Module.xlsx"
@@ -42,6 +43,7 @@ DEFAULT_FIXED_RESOLUTION_AUDIT_FILE = GENERATED_DIR / "fixed_session_resolution_
 DEFAULT_FIXED_SESSION_INTEGRITY_FILE = GENERATED_DIR / "fixed_session_integrity_validation.xlsx"
 DEFAULT_GUARDED_GENERATION_REPORT_FILE = GENERATED_DIR / "guarded_generation_report.xlsx"
 DEFAULT_TEMPLATE2_SUBMISSION_FILE = OUTPUT_DIR / "Template2_Submission_Ready.xlsx"
+DEFAULT_TEMPLATE2_VISUAL_FILE = OUTPUT_DIR / "Template2_With_Visuals.xlsx"
 DEFAULT_TEMPLATE2_ALL_VALID_FILE = OUTPUT_DIR / "Template2_All_Valid_Scheduled_Rows.xlsx"
 DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE = GENERATED_DIR / "template2_submission_validation.xlsx"
 DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE = GENERATED_DIR / "template2_programme_year_reconciliation.xlsx"
@@ -82,6 +84,11 @@ TERM_WEEKS: list[int] = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]
 # teaching week for this milestone.
 TERM_BREAK_WEEKS: set[int] = {7}
 PUBLIC_HOLIDAY_WEEKS: set[int] = set()
+# AY2025/26 Trimester 1 starts on 1 September 2025. Deepavali falls on
+# Monday, 20 October 2025, which is Monday of teaching week 8.
+PUBLIC_HOLIDAY_DAY_WEEKS: dict[tuple[int, str], str] = {
+    (8, "Monday"): "Deepavali (20 October 2025)",
+}
 BLOCKED_WEEKS: set[int] = TERM_BREAK_WEEKS | PUBLIC_HOLIDAY_WEEKS
 
 VIRTUAL_ROOM_ID = "ONLINE_ROOM"

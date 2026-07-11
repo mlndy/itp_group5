@@ -210,6 +210,7 @@ if ($RunDir) {
     $ExcelTargets = @(
         "Proposed_Timetable.xlsx",
         "Template2_Submission_Ready.xlsx",
+        "Template2_With_Visuals.xlsx",
         "Template2_All_Valid_Scheduled_Rows.xlsx",
         "run_summary.xlsx",
         "guarded_generation_report.xlsx",

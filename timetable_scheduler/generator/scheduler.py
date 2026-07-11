@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import combinations, product
+from pathlib import Path
 from typing import Callable
 
 from config import (
+    AUTHORITATIVE_COMMON_MODULE_SOURCE,
     BLOCKED_WEEKS,
+    DEFAULT_COMMON_MODULE_FILE,
     ENABLE_REMARK_INTERPRETATION,
     LUNCH_BLOCKS,
     MAX_REMARK_ROOM_COMBINATIONS,
     MIN_ROOM_UTILISATION,
+    PUBLIC_HOLIDAY_DAY_WEEKS,
     VALID_DAYS,
     VALID_START_TIMES,
 )
+from data.loader import CommonModuleRule, KNOWN_PROGRAMME_CODES, load_common_module_rules
 from data.models import Assignment, Course, Room, TimeSlot
 from engine.constraint_checker import check_hard_constraints, course_groups, is_online_course, occupied_start_times, room_is_exclusive
 from engine.remarks_interpreter import (
@@ -29,6 +34,7 @@ from engine.remarks_interpreter import (
     room_matches_type,
     room_supports_recording,
 )
+from engine.programme_year import canonical_programme_year_from_source
 
 MAX_CANDIDATE_PATTERN_LIMIT_REASON = "Stopped after max candidate pattern limit for Engineering demo run"
 
@@ -89,11 +95,31 @@ def schedulable_weeks(weeks: list[int]) -> list[int]:
     return [week for week in weeks if week not in BLOCKED_WEEKS]
 
 
+def schedulable_course_weeks(
+    course: Course,
+    enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
+) -> list[int]:
+    """Return required weeks after whole-week and fixed-day calendar closures."""
+    weeks = schedulable_weeks(course.teaching_weeks)
+    requirements = effective_remark_requirements(
+        course,
+        enabled=enable_remark_interpretation,
+    )
+    if not requirements.fixed_days:
+        return weeks
+    return [
+        week
+        for week in weeks
+        if any((week, day) not in PUBLIC_HOLIDAY_DAY_WEEKS for day in requirements.fixed_days)
+    ]
+
+
 def generate_timeslots(weeks: list[int]) -> list[TimeSlot]:
     """Generate all candidate timeslots for unblocked teaching weeks."""
     return [
         TimeSlot(day=day, start_time=start, week=week)
         for week, day, start in product(schedulable_weeks(weeks), VALID_DAYS, VALID_START_TIMES)
+        if (week, day) not in PUBLIC_HOLIDAY_DAY_WEEKS
     ]
 
 
@@ -261,13 +287,112 @@ def _course_difficulty(
 ) -> tuple[int, int, int, int]:
     """Sort hardest courses first for better greedy feasibility."""
     room_count = len(get_candidate_rooms(course, rooms, enable_remark_interpretation=enable_remark_interpretation))
-    week_count = len(schedulable_weeks(course.teaching_weeks))
+    week_count = len(schedulable_course_weeks(course, enable_remark_interpretation))
     return (0 if course.is_common_module else 1, -course.class_size, -course.duration_hrs, room_count, -week_count)
 
 
 def _common_group_key(course: Course) -> tuple[str, str]:
     """Return the grouping key for common-module activities."""
     return (course.module_code.strip().upper(), course.activity.strip().lower())
+
+
+def _course_programme_year(course: Course) -> tuple[str, int | None]:
+    """Return canonical programme and year evidence for one course."""
+    canonical = canonical_programme_year_from_source(course.prog_yr, course.source_file)
+    match = re.fullmatch(r"([A-Z][A-Z0-9]*)/Y([1-9])", canonical)
+    if match:
+        return match.group(1), int(match.group(2))
+    return "", None
+
+
+def _matching_common_rule(course: Course, rules: list[CommonModuleRule]) -> CommonModuleRule | None:
+    """Return the supplied common-module rule matching one programme course."""
+    programme, year = _course_programme_year(course)
+    for rule in rules:
+        if course.module_code.strip().upper() not in rule.module_codes:
+            continue
+        if rule.year is not None and year != rule.year:
+            continue
+        if rule.all_programmes:
+            if programme and programme not in rule.excluded_programmes:
+                return rule
+            continue
+        if programme in rule.programmes:
+            return rule
+    return None
+
+
+def _common_group_ids(course: Course, rules: list[CommonModuleRule]) -> list[str]:
+    """Expand an authoritative shared-row label into canonical programme groups."""
+    relevant = [rule for rule in rules if course.module_code.strip().upper() in rule.module_codes]
+    year = next((rule.year for rule in relevant if rule.year is not None), None)
+    if year is None:
+        return list(course.group_ids)
+    tokens = re.findall(r"\b[A-Z][A-Z0-9]*\b", course.prog_yr.upper())
+    programmes = [token for token in tokens if token in KNOWN_PROGRAMME_CODES]
+    return [f"{programme}/Y{year}" for programme in dict.fromkeys(programmes)] or list(course.group_ids)
+
+
+def _is_authoritative_common_row(course: Course, rules: list[CommonModuleRule]) -> bool:
+    """Return True for centrally supplied or already-combined common rows."""
+    if Path(course.source_file).name.casefold() == AUTHORITATIVE_COMMON_MODULE_SOURCE.casefold():
+        return True
+    return len(_common_group_ids(course, rules)) > 1
+
+
+def _legacy_common_courses(courses: list[Course]) -> list[Course]:
+    """Preserve legacy merging for synthetic or unconfigured common modules."""
+    return [replace(build_common_course(courses), is_common_module=False)]
+
+
+def _rule_aware_common_courses(
+    courses: list[Course],
+    rules: list[CommonModuleRule],
+) -> tuple[list[Course], list[Course]]:
+    """Return consolidated common requirements and unmatched independent rows."""
+    authoritative = [course for course in courses if _is_authoritative_common_row(course, rules)]
+    if authoritative:
+        prepared = [
+            replace(
+                course,
+                group_ids=_common_group_ids(course, rules),
+                is_common_module=False,
+            )
+            for course in authoritative
+        ]
+        unmatched = [
+            replace(course, is_common_module=False)
+            for course in courses
+            if course not in authoritative and _matching_common_rule(course, rules) is None
+        ]
+        return prepared, unmatched
+
+    grouped: dict[str, list[Course]] = defaultdict(list)
+    unmatched: list[Course] = []
+    for course in courses:
+        rule = _matching_common_rule(course, rules)
+        if rule is None:
+            unmatched.append(replace(course, is_common_module=False))
+            continue
+        grouped[rule.rule_id].append(course)
+
+    prepared: list[Course] = []
+    for group in grouped.values():
+        merged = build_common_course(group)
+        canonical_groups = [
+            f"{programme}/Y{year}"
+            for course in group
+            for programme, year in [_course_programme_year(course)]
+            if programme and year is not None
+        ]
+        prepared.append(
+            replace(
+                merged,
+                group_ids=_unique_ordered(canonical_groups) or merged.group_ids,
+                is_common_module=False,
+            )
+        )
+    return prepared, unmatched
 
 
 def build_common_course(courses: list[Course]) -> Course:
@@ -301,8 +426,19 @@ def build_common_course(courses: list[Course]) -> Course:
     )
 
 
-def prepare_courses_for_scheduling(courses: list[Course]) -> list[Course]:
-    """Merge common modules so all affected cohorts share the same slot and room."""
+def prepare_courses_for_scheduling(
+    courses: list[Course],
+    common_module_rules: list[CommonModuleRule] | None = None,
+) -> list[Course]:
+    """Consolidate common modules using supplied programme/year membership."""
+    rules = common_module_rules
+    if rules is None:
+        rules = load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
+    rules_by_module: dict[str, list[CommonModuleRule]] = defaultdict(list)
+    for rule in rules:
+        for module_code in rule.module_codes:
+            rules_by_module[module_code].append(rule)
+
     common_groups: dict[tuple[str, str], list[Course]] = defaultdict(list)
     normal_courses: list[Course] = []
     for course in courses:
@@ -311,8 +447,17 @@ def prepare_courses_for_scheduling(courses: list[Course]) -> list[Course]:
         else:
             normal_courses.append(course)
 
-    merged_common = [build_common_course(group) for group in common_groups.values()]
-    return merged_common + normal_courses
+    merged_common: list[Course] = []
+    unmatched_common: list[Course] = []
+    for (module_code, _activity), group in common_groups.items():
+        module_rules = rules_by_module.get(module_code, [])
+        if not module_rules:
+            merged_common.extend(_legacy_common_courses(group))
+            continue
+        prepared, unmatched = _rule_aware_common_courses(group, module_rules)
+        merged_common.extend(prepared)
+        unmatched_common.extend(unmatched)
+    return merged_common + unmatched_common + normal_courses
 
 
 def _selected_delivery_mode(course: Course, room_group: tuple[Room, ...], requirements: RemarkRequirements) -> str:
@@ -347,6 +492,7 @@ def make_weekly_assignments(
     start_time: str,
     additional_rooms: tuple[Room, ...] = (),
     selected_delivery_mode: str = "",
+    enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
 ) -> list[Assignment]:
     """Create one assignment per unblocked teaching week using one weekly pattern."""
     return [
@@ -357,7 +503,7 @@ def make_weekly_assignments(
             additional_rooms=additional_rooms,
             selected_delivery_mode=selected_delivery_mode,
         )
-        for week in schedulable_weeks(course.teaching_weeks)
+        for week in schedulable_course_weeks(course, enable_remark_interpretation)
     ]
 
 
@@ -473,7 +619,7 @@ def schedule_course(
     enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
 ) -> list[Assignment]:
     """Schedule one course using a consistent weekly room/day/start pattern."""
-    if not schedulable_weeks(course.teaching_weeks):
+    if not schedulable_course_weeks(course, enable_remark_interpretation):
         return [
             _unscheduled_assignment(
                 course,
@@ -504,6 +650,7 @@ def schedule_course(
                     start_time,
                     additional_rooms=additional_rooms,
                     selected_delivery_mode=selected_delivery_mode,
+                    enable_remark_interpretation=enable_remark_interpretation,
                 )
                 if not can_place_assignments(candidates, index):
                     continue
@@ -529,7 +676,8 @@ def schedule_course_for_weeks(
     enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
 ) -> list[Assignment]:
     """Place selected teaching weeks independently without moving existing classes."""
-    weeks_to_schedule = schedulable_weeks(weeks)
+    required_weeks = set(schedulable_course_weeks(course, enable_remark_interpretation))
+    weeks_to_schedule = [week for week in schedulable_weeks(weeks) if week in required_weeks]
     if not weeks_to_schedule:
         return [
             _unscheduled_assignment(
@@ -609,13 +757,16 @@ def _is_candidate_limit_assignment(assignment: Assignment) -> bool:
     return MAX_CANDIDATE_PATTERN_LIMIT_REASON in assignment.hard_violations
 
 
-def _target_retry_weeks(assignment: Assignment) -> list[int]:
+def _target_retry_weeks(
+    assignment: Assignment,
+    enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
+) -> list[int]:
     """Return the specific teaching weeks represented by an unscheduled placeholder."""
     for violation in assignment.hard_violations:
         match = re.search(r"week (\d+)", violation, flags=re.IGNORECASE)
         if match:
             return [int(match.group(1))]
-    return schedulable_weeks(assignment.course.teaching_weeks)
+    return schedulable_course_weeks(assignment.course, enable_remark_interpretation)
 
 
 def _retry_unscheduled_assignment(
@@ -633,7 +784,7 @@ def _retry_unscheduled_assignment(
     if allow_weekly_fallback:
         retry = schedule_course_for_weeks(
             assignment.course,
-            _target_retry_weeks(assignment),
+            _target_retry_weeks(assignment, enable_remark_interpretation),
             rooms,
             existing,
             index,

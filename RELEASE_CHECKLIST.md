@@ -4,7 +4,7 @@ Use this checklist before final v1.1 submission and GitHub release. The current 
 
 ## Repository
 
-- [ ] Final changes are on `codex/final-v1.1-integration`.
+- [ ] Final changes are on `codex/requirements-alignment`.
 - [ ] Final changes are merged to `main` only after validation passes.
 - [ ] `main` is clean after validation.
 - [ ] `main` has been pushed.
@@ -58,28 +58,28 @@ Use this checklist before final v1.1 submission and GitHub release. The current 
 - [ ] Test result is at least:
 
 ```text
-314 passed
+331 passed
 ```
 
 - [ ] The guarded Engineering run completes twice with unchanged metrics:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
 ```
 
 - [ ] Template 2 validation matches:
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
@@ -88,12 +88,12 @@ Template 2 readiness: PASS
 - [ ] Visual timetable validation matches:
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0

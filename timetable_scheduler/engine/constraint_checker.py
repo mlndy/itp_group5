@@ -19,6 +19,7 @@ from config import (
     MIN_ROOM_UTILISATION,
     PREFERRED_ONLINE_DAYS,
     PUBLIC_HOLIDAY_WEEKS,
+    PUBLIC_HOLIDAY_DAY_WEEKS,
     SHORT_CAMPUS_DAY_MAX_HOURS,
     SHORT_CAMPUS_DAY_MIN_HOURS,
     SOFT_CONSTRAINT_WEIGHTS,
@@ -235,6 +236,9 @@ def check_blocked_week(assignment: Assignment) -> list[str]:
         return []
     week = assignment.timeslot.week
     violations: list[str] = []
+    holiday = PUBLIC_HOLIDAY_DAY_WEEKS.get((week, assignment.timeslot.day))
+    if holiday:
+        violations.append(f"Class scheduled on public holiday: {holiday}")
     if week in PUBLIC_HOLIDAY_WEEKS:
         violations.append("Class scheduled during public holiday week")
     if week in TERM_BREAK_WEEKS:

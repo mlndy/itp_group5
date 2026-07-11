@@ -84,6 +84,7 @@ class TimetableSchedulerApp:
         self.details_visible = tk.BooleanVar(value=False)
         self.result_vars: dict[str, tk.StringVar] = {}
         self.output_buttons: dict[str, ttk.Button] = {}
+        self.validation_label: ttk.Label | None = None
 
         self._build_window()
         self._show_screen("input")
@@ -92,12 +93,12 @@ class TimetableSchedulerApp:
     def _build_window(self) -> None:
         """Create the root window and all screens."""
         self.root.title("Engineering Timetable Scheduler")
-        self.root.geometry("760x520")
-        self.root.minsize(720, 500)
+        self.root.geometry("980x700")
+        self.root.minsize(880, 640)
         configure_styles(self.root)
         self.root.configure(bg=COLORS["window"])
 
-        container = ttk.Frame(self.root, style="App.TFrame", padding=24)
+        container = ttk.Frame(self.root, style="App.TFrame", padding=(32, 24, 32, 28))
         container.grid(row=0, column=0, sticky="nsew")
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
@@ -114,17 +115,20 @@ class TimetableSchedulerApp:
         """Build the single-workbook selection screen."""
         frame = ttk.Frame(parent, style="App.TFrame")
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(2, weight=1)
+        frame.rowconfigure(4, weight=1)
 
-        ttk.Label(frame, text="Engineering Timetable Scheduler", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text="SIT ENGINEERING CLUSTER", style="Eyebrow.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text="Engineering Timetable Scheduler", style="Title.TLabel").grid(row=1, column=0, sticky="w", pady=(5, 0))
         ttk.Label(
             frame,
-            text="Generate a proposed timetable from the consolidated schedule.",
+            text="Create a validated Engineering timetable from one consolidated requirements workbook.",
             style="Subtitle.TLabel",
-        ).grid(row=1, column=0, sticky="w", pady=(6, 28))
+        ).grid(row=2, column=0, sticky="w", pady=(6, 18))
 
-        card = ttk.Frame(frame, style="Card.TFrame", padding=24)
-        card.grid(row=2, column=0, sticky="new")
+        self._build_stage_strip(frame, active_stage=0).grid(row=3, column=0, sticky="ew", pady=(0, 22))
+
+        card = ttk.Frame(frame, style="Card.TFrame", padding=(26, 24))
+        card.grid(row=4, column=0, sticky="new")
         card.columnconfigure(0, weight=1)
         ttk.Label(card, text="Consolidated Schedule", style="FieldLabel.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(card, text="Select the consolidated scheduling requirements workbook.", style="Message.TLabel").grid(
@@ -132,43 +136,59 @@ class TimetableSchedulerApp:
             column=0,
             columnspan=2,
             sticky="w",
-            pady=(6, 10),
+            pady=(6, 16),
         )
-        ttk.Label(card, textvariable=self.selected_file_var, style="Filename.TLabel").grid(row=2, column=0, sticky="w", pady=(0, 14))
-        ttk.Button(card, text="Browse", command=self._browse_input).grid(row=2, column=1, sticky="e", padx=(16, 0))
-        ttk.Label(card, textvariable=self.validation_var, style="Message.TLabel").grid(row=3, column=0, columnspan=2, sticky="w")
+        file_row = ttk.Frame(card, style="Surface.TFrame", padding=(16, 13))
+        file_row.grid(row=2, column=0, columnspan=2, sticky="ew")
+        file_row.columnconfigure(0, weight=1)
+        ttk.Label(file_row, textvariable=self.selected_file_var, style="SurfaceMessage.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Button(file_row, text="Choose workbook", command=self._browse_input).grid(row=0, column=1, sticky="e", padx=(18, 0))
+        self.validation_label = ttk.Label(card, textvariable=self.validation_var, style="Waiting.TLabel")
+        self.validation_label.grid(row=3, column=0, columnspan=2, sticky="w", pady=(14, 0))
+
+        actions = ttk.Frame(card, style="Card.TFrame")
+        actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(22, 0))
+        actions.columnconfigure(1, weight=1)
         self.input_issues_button = ttk.Button(
-            card,
-            text="Review Input Issues",
+            actions,
+            text="Review issues",
             command=self._open_input_issues,
             state="disabled",
         )
-        self.input_issues_button.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(16, 0))
+        self.input_issues_button.grid(row=0, column=0, sticky="w")
         self.generate_button = ttk.Button(
-            card,
+            actions,
             text="Generate Timetable",
             style="Primary.TButton",
             command=self._generate,
             state="disabled",
         )
-        self.generate_button.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        self.generate_button.grid(row=0, column=1, sticky="e")
         return frame
 
     def _build_loading_screen(self, parent: ttk.Frame) -> ttk.Frame:
         """Build the dedicated progress screen."""
         frame = ttk.Frame(parent, style="App.TFrame")
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(5, weight=1)
+        frame.rowconfigure(6, weight=1)
 
-        ttk.Label(frame, text="Creating your timetable", style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(frame, text="Progress through processing stages", style="Subtitle.TLabel").grid(row=1, column=0, sticky="w", pady=(6, 28))
-        ttk.Label(frame, textvariable=self.stage_var, style="Stage.TLabel").grid(row=2, column=0, sticky="w")
-        self.progress_bar = ttk.Progressbar(frame, mode="determinate", maximum=100, value=0, style="Dark.Horizontal.TProgressbar")
-        self.progress_bar.grid(row=3, column=0, sticky="ew", pady=(12, 8))
-        ttk.Label(frame, textvariable=self.percent_var, style="Message.TLabel").grid(row=4, column=0, sticky="w")
+        ttk.Label(frame, text="SIT ENGINEERING CLUSTER", style="Eyebrow.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text="Creating the timetable", style="Title.TLabel").grid(row=1, column=0, sticky="w", pady=(5, 0))
+        ttk.Label(frame, text="The current stage and detailed processing log update automatically.", style="Subtitle.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(6, 18)
+        )
+        self._build_stage_strip(frame, active_stage=1).grid(row=3, column=0, sticky="ew", pady=(0, 22))
+
+        progress_card = ttk.Frame(frame, style="Card.TFrame", padding=(22, 18))
+        progress_card.grid(row=4, column=0, sticky="ew")
+        progress_card.columnconfigure(0, weight=1)
+        ttk.Label(progress_card, textvariable=self.stage_var, style="FieldLabel.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(progress_card, textvariable=self.percent_var, style="Percent.TLabel").grid(row=0, column=1, sticky="e")
+        self.progress_bar = ttk.Progressbar(progress_card, mode="determinate", maximum=100, value=0, style="Dark.Horizontal.TProgressbar")
+        self.progress_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(14, 0))
 
         details_frame = ttk.Frame(frame, style="App.TFrame")
-        details_frame.grid(row=5, column=0, sticky="nsew", pady=(20, 0))
+        details_frame.grid(row=6, column=0, sticky="nsew", pady=(18, 0))
         details_frame.columnconfigure(0, weight=1)
         details_frame.rowconfigure(1, weight=1)
         self.details_button = ttk.Button(details_frame, text="Show details", command=self._toggle_details)
@@ -182,61 +202,106 @@ class TimetableSchedulerApp:
             fg=COLORS["text"],
             insertbackground=COLORS["text"],
             relief="flat",
+            padx=12,
+            pady=10,
+            font=("Consolas", 9),
         )
         self.log.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
         self.log.grid_remove()
 
-        ttk.Button(frame, text="Cancel", command=self._cancel).grid(row=6, column=0, sticky="w", pady=(20, 0))
+        ttk.Button(frame, text="Cancel run", style="Danger.TButton", command=self._cancel).grid(row=7, column=0, sticky="w", pady=(18, 0))
         return frame
 
     def _build_complete_screen(self, parent: ttk.Frame) -> ttk.Frame:
         """Build the completion screen and output actions."""
         frame = ttk.Frame(parent, style="App.TFrame")
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(3, weight=1)
+        frame.rowconfigure(5, weight=1)
 
-        ttk.Label(frame, text="Timetable ready", style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(frame, text="Ready to review and export.", style="Success.TLabel").grid(row=1, column=0, sticky="w", pady=(8, 20))
+        ttk.Label(frame, text="SIT ENGINEERING CLUSTER", style="Eyebrow.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text="Timetable ready", style="Title.TLabel").grid(row=1, column=0, sticky="w", pady=(5, 0))
+        ttk.Label(frame, text="Validated outputs are ready for review.", style="Success.TLabel").grid(row=2, column=0, sticky="w", pady=(7, 14))
+        self._build_stage_strip(frame, active_stage=2).grid(row=3, column=0, sticky="ew", pady=(0, 18))
 
         metrics = ttk.Frame(frame, style="App.TFrame")
-        metrics.grid(row=2, column=0, sticky="ew")
+        metrics.grid(row=4, column=0, sticky="ew")
         metric_labels = [
-            "Coverage of schedulable teaching occurrences",
-            "Scheduled teaching occurrences",
-            "Scheduling requirements needing review",
-            "Scheduler placement failures",
-            "Hard conflicts",
-            "Visual timetable status",
+            ("Coverage of schedulable teaching occurrences", "Schedulable coverage"),
+            ("Scheduled teaching occurrences", "Scheduled occurrences"),
+            ("Scheduling requirements needing review", "Needs review"),
+            ("Scheduler placement failures", "Placement failures"),
+            ("Hard conflicts", "Hard conflicts"),
+            ("Visual timetable status", "Visual outputs"),
         ]
-        for col in range(len(metric_labels)):
-            metrics.columnconfigure(col, weight=1)
-        for col, label in enumerate(metric_labels):
-            self.result_vars[label] = tk.StringVar(value="-")
-            card = ttk.Frame(metrics, style="Card.TFrame", padding=14)
-            card.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 8, 0))
-            ttk.Label(card, text=label, style="MetricLabel.TLabel").grid(row=0, column=0, sticky="w")
-            ttk.Label(card, textvariable=self.result_vars[label], style="MetricValue.TLabel", wraplength=130).grid(
+        for col in range(3):
+            metrics.columnconfigure(col, weight=1, uniform="metric")
+        for index, (result_key, display_label) in enumerate(metric_labels):
+            self.result_vars[result_key] = tk.StringVar(value="-")
+            row, col = divmod(index, 3)
+            card = ttk.Frame(metrics, style="Card.TFrame", padding=(16, 13))
+            card.grid(row=row, column=col, sticky="nsew", padx=(0 if col == 0 else 8, 0), pady=(0 if row == 0 else 8, 0))
+            ttk.Label(card, text=display_label, style="MetricLabel.TLabel", wraplength=180).grid(row=0, column=0, sticky="w")
+            ttk.Label(card, textvariable=self.result_vars[result_key], style="MetricValue.TLabel", wraplength=180).grid(
                 row=1,
                 column=0,
                 sticky="w",
-                pady=(8, 0),
+                pady=(6, 0),
             )
 
-        actions = ttk.Frame(frame, style="App.TFrame")
-        actions.grid(row=3, column=0, sticky="nsew", pady=(22, 0))
-        actions.columnconfigure(0, weight=1)
-        for row, (key, action) in enumerate(self.controller.output_actions().items()):
-            action_frame = ttk.Frame(actions, style="Surface.TFrame", padding=12)
-            action_frame.grid(row=row, column=0, sticky="ew", pady=(0, 8))
+        notebook = ttk.Notebook(frame)
+        notebook.grid(row=5, column=0, sticky="nsew", pady=(18, 0))
+        self._build_output_tab(
+            notebook,
+            "Main outputs",
+            ["submission_ready_timetable", "template2_visuals", "proposed_timetable", "all_files"],
+        )
+        self._build_output_tab(
+            notebook,
+            "Visual views",
+            ["programme_visuals", "tutor_visuals", "room_visuals", "timetable_views"],
+        )
+        self._build_output_tab(
+            notebook,
+            "Review",
+            ["scheduling_summary", "unscheduled_review", "special_requests", "input_issues"],
+        )
+
+        ttk.Button(frame, text="Start another run", command=self._reset).grid(row=6, column=0, sticky="e", pady=(14, 0))
+        return frame
+
+    def _build_stage_strip(self, parent: ttk.Frame, active_stage: int) -> ttk.Frame:
+        """Build the compact Input, Schedule and Results stage strip."""
+        strip = ttk.Frame(parent, style="Surface.TFrame", padding=(14, 10))
+        for column, label in enumerate(("1  INPUT", "2  SCHEDULE", "3  RESULTS")):
+            strip.columnconfigure(column, weight=1, uniform="stage")
+            ttk.Label(
+                strip,
+                text=label,
+                style="ActiveStep.TLabel" if column == active_stage else "Step.TLabel",
+                anchor="center",
+            ).grid(row=0, column=column, sticky="ew", padx=6)
+        return strip
+
+    def _build_output_tab(self, notebook: ttk.Notebook, title: str, keys: list[str]) -> None:
+        """Add a two-column output action tab."""
+        tab = ttk.Frame(notebook, style="App.TFrame", padding=(0, 12, 0, 0))
+        notebook.add(tab, text=title)
+        for column in range(2):
+            tab.columnconfigure(column, weight=1, uniform="output")
+        actions = self.controller.output_actions()
+        for index, key in enumerate(keys):
+            action = actions[key]
+            row, column = divmod(index, 2)
+            action_frame = ttk.Frame(tab, style="Surface.TFrame", padding=(16, 13))
+            action_frame.grid(row=row, column=column, sticky="nsew", padx=(0 if column == 0 else 8, 0), pady=(0, 8))
             action_frame.columnconfigure(0, weight=1)
             ttk.Label(action_frame, text=action.label, style="OutputLabel.TLabel").grid(row=0, column=0, sticky="w")
-            ttk.Label(action_frame, text=action.description, style="Message.TLabel").grid(row=1, column=0, sticky="w", pady=(3, 0))
-            button = ttk.Button(action_frame, text=action.label, command=lambda output_key=key: self._open_output(output_key))
+            ttk.Label(action_frame, text=action.description, style="SurfaceMessage.TLabel", wraplength=250).grid(
+                row=1, column=0, sticky="w", pady=(3, 0)
+            )
+            button = ttk.Button(action_frame, text="Open", command=lambda output_key=key: self._open_output(output_key))
             button.grid(row=0, column=1, rowspan=2, sticky="e", padx=(16, 0))
             self.output_buttons[key] = button
-
-        ttk.Button(frame, text="Generate Another Timetable", command=self._reset).grid(row=4, column=0, sticky="ew", pady=(10, 0))
-        return frame
 
     def _show_screen(self, name: str) -> None:
         """Show one screen and hide the others."""
@@ -261,6 +326,8 @@ class TimetableSchedulerApp:
         """Validate the selected workbook and update the action state."""
         result = self.controller.validate_consolidated_schedule(self.consolidated_schedule_path)
         self.validation_var.set(result.message)
+        if self.validation_label is not None:
+            self.validation_label.configure(style="Ready.TLabel" if result.valid else "Error.TLabel")
         self.generate_button.configure(state="normal" if result.valid else "disabled")
         self.input_issues_button.configure(state="normal" if DEFAULT_INPUT_READINESS_REPORT_FILE.exists() else "disabled")
         return result.valid
@@ -318,6 +385,10 @@ class TimetableSchedulerApp:
         self._set_progress(*STAGE_PROGRESS["complete"])
         for label, value in self.controller.display_values(run_result.result).items():
             self.result_vars[label].set(value)
+        actions = self.controller.output_actions()
+        for key, button in self.output_buttons.items():
+            action = actions[key]
+            button.configure(state="normal" if action.output_key in run_result.result.output_paths else "disabled")
         self._show_screen("complete")
 
     def _set_progress(self, stage: str, percent: int) -> None:
@@ -371,6 +442,8 @@ class TimetableSchedulerApp:
         self.latest_result = None
         self.selected_file_var.set("No workbook selected")
         self.validation_var.set("Select a valid Excel workbook")
+        if self.validation_label is not None:
+            self.validation_label.configure(style="Waiting.TLabel")
         self.generate_button.configure(state="disabled")
         self.input_issues_button.configure(state="disabled")
         for value in self.result_vars.values():

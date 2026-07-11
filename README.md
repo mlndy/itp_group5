@@ -63,6 +63,7 @@ Main outputs:
 
 - `output_files/final_timetable_engineering_cluster.xlsx`: proposed Engineering timetable.
 - `output_files/Template2_Submission_Ready.xlsx`: submission-ready Template 2 workbook.
+- `output_files/Template2_With_Visuals.xlsx`: Template 2 companion workbook with embedded programme timetable views.
 - `generated/guarded_generation_report.xlsx`: demand split, quarantined records and programme completeness.
 - `generated/run_summary.xlsx`: scheduling summary, validation checks, run metadata and unscheduled reasons.
 - `generated/template2_submission_validation.xlsx`: Template 2 readiness and source-to-output validation.
@@ -76,41 +77,41 @@ Main outputs:
 Current scheduling metrics:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 3214 / 3323 = 96.72%
-Coverage of total recorded demand: 3214 / 3562 = 90.23%
+Coverage of schedulable demand: 3267 / 3356 = 97.35%
+Coverage of total recorded demand: 3267 / 3670 = 89.02%
 ```
 
-The `90.23%` total-recorded-demand figure includes quarantined source records. The primary scheduling-performance measure is `96.72%` coverage of schedulable demand.
+The `89.02%` total-recorded-demand figure includes quarantined source records. The primary scheduling-performance measure is `97.35%` coverage of schedulable demand.
 
 Template 2 evidence:
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-The stricter completeness gate requires at least `20` complete submission-ready programme-year schedules. The current branch has `23`, so it preserves safe scheduling evidence and satisfies release readiness.
+The stricter completeness gate requires at least `20` complete submission-ready programme-year schedules. The current branch has `20`, so it preserves safe scheduling evidence and satisfies release readiness.
 
 Visual timetable evidence:
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0
@@ -131,7 +132,7 @@ cd C:\Users\Admin\Documents\GitHub\itp_group5
 Expected result:
 
 ```text
-314 passed
+331 passed
 ```
 
 Run release validation after generating evidence:

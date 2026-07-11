@@ -11,7 +11,7 @@ import config
 from data.models import Assignment, Course, Room
 from engine.constraint_checker import is_online_course
 from engine.demand_metrics import consolidated_requirements
-from generator.scheduler import schedulable_weeks
+from generator.scheduler import schedulable_course_weeks
 
 SHARED_VIRTUAL_ROOM_NOTE = "Shared virtual-room policy does not remove tutor or student-group clash checks."
 EXCLUSIVE_VIRTUAL_ROOM_NOTE = "Virtual rooms are treated as exclusive room resources."
@@ -136,7 +136,7 @@ def _peak_online_demand(courses: list[Course]) -> list[dict[str, object]]:
     for course in courses:
         if not is_online_course(course):
             continue
-        for week in schedulable_weeks(course.teaching_weeks):
+        for week in schedulable_course_weeks(course):
             counts[(course.prog_yr, week)] += 1
     rows = [
         {"Programme/Year": programme, "Week": week, "Required Online Occurrences": count}
@@ -156,10 +156,10 @@ def audit_resources(
     requirements = consolidated_requirements(courses)
     online_requirements = [course for course in requirements if is_online_course(course)]
     scheduled_online = _scheduled_online_keys(assignments or [])
-    required_online = sum(len(schedulable_weeks(course.teaching_weeks)) for course in online_requirements)
+    required_online = sum(len(schedulable_course_weeks(course)) for course in online_requirements)
     scheduled_count = 0
     for course in online_requirements:
-        for week in schedulable_weeks(course.teaching_weeks):
+        for week in schedulable_course_weeks(course):
             key = (
                 course.module_code.strip().upper(),
                 course.activity.strip().lower(),

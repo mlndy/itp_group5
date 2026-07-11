@@ -12,7 +12,7 @@ Treat this as an operations and supply chain resource-allocation prototype, not 
 
 ## Current Phase
 
-Current phase: **Template 2 completeness-gate reconciliation**
+Current phase: **Validated v1.1 release refinement**
 
 Main deliverable: generate a usable Engineering cluster timetable, including DSC.
 
@@ -36,31 +36,31 @@ The core prototype is complete through:
 
 Current completeness-gate result:
 
-- Tests: `314 passed`
-- Release validator: `PASS` because the strict Template 2 completeness gate finds `23` qualifying programme-year schedules
+- Tests: `331 passed`
+- Release validator: `PASS` because the strict Template 2 completeness gate finds `20` qualifying programme-year schedules
 - Engineering controlled demo: runs successfully with `0` scheduled hard-constraint violations
-- Total teaching occurrences: `3562`
-- Schedulable occurrences: `3323`
-- Quarantined input occurrences: `239`
-- Scheduled occurrences: `3214`
-- Scheduler search failures: `109`
-- Coverage of schedulable demand: `96.72%`
-- Coverage of total recorded demand: `90.23%`
-- Proposed timetable rows: `3006`
-- All-valid scheduled Template 2 rows: `2980`
-- Submission-ready Template 2 populated rows: `212`
+- Total teaching occurrences: `3670`
+- Schedulable occurrences: `3356`
+- Quarantined input occurrences: `314`
+- Scheduled occurrences: `3267`
+- Scheduler search failures: `89`
+- Coverage of schedulable demand: `97.35%`
+- Coverage of total recorded demand: `89.02%`
+- Proposed timetable rows: `3065`
+- All-valid scheduled Template 2 rows: `3039`
+- Submission-ready Template 2 populated rows: `195`
 - Template 2 invalid rows: `0`
-- Qualifying submission-ready programme-years: `23`
+- Qualifying submission-ready programme-years: `20`
 - Minimum required programme-year schedules: `20`
 - Template 2 readiness: `PASS`
-- Programme visual sheets: `86`
-- Tutor visual sheets: `235`
+- Programme visual sheets: `98`
+- Tutor visual sheets: `239`
 - Room visual sheets: `48`
 - Visual export status: `PASS`
 - Fixed-session integrity status: `PASS`
 - Microsoft Excel desktop open check: `PASS`
 
-The `90.23%` total-recorded-demand coverage includes quarantined source records and must not be presented as the algorithm's scheduling success rate. The primary scheduling-performance metric is `96.72%` coverage of schedulable demand.
+The `89.02%` total-recorded-demand coverage includes quarantined source records and must not be presented as the algorithm's scheduling success rate. The primary scheduling-performance metric is `97.35%` coverage of schedulable demand.
 
 The earlier pre-fixed-session v1.0 baseline had `2777` required occurrences, `2747` scheduled occurrences, `30` unscheduled occurrences, and `98.92%` coverage. Treat those values as historical development evidence only.
 
@@ -130,7 +130,9 @@ Preflight, run summary, guarded-generation, Template 2 validation, Template 2 pr
 - All original source values and source-row references must remain traceable.
 - Raw institutional workbooks must remain unchanged.
 - The optimiser must never move fixed assignments.
-- Timetable visualisation is a later output phase and must not be implemented yet.
+- Timetable visualisation is now authorised as an output-only phase.
+- Keep the official 16-sheet Template 2 submission workbook unchanged.
+- Put embedded programme visual sheets in a separate `Template2_With_Visuals.xlsx` companion workbook.
 
 ## Timetable Visualisation Export
 
@@ -150,9 +152,9 @@ Preflight, run summary, guarded-generation, Template 2 validation, Template 2 pr
 - Excel sheet names must remain within `31` characters.
 - Generated visual workbooks remain ignored release outputs unless intentionally packaged.
 - Current visualisation validation:
-  - Tests: `314 passed`
-  - Programme visual sheets: `86`
-  - Tutor visual sheets: `235`
+  - Tests: `331 passed`
+  - Programme visual sheets: `98`
+  - Tutor visual sheets: `239`
   - Room visual sheets: `48`
   - Visual export status: `PASS`
   - Scheduled hard violations remain `0`
@@ -164,7 +166,7 @@ Preflight, run summary, guarded-generation, Template 2 validation, Template 2 pr
 - The validated visualisation branch includes the fixed-session compliance implementation.
 - Final scheduling metrics must not change during documentation and release work.
 - Scheduled hard violations must remain zero.
-- Template 2 readiness is currently `PASS` under the completeness gate because `23` qualifying programme-years are submission-ready.
+- Template 2 readiness is currently `PASS` under the completeness gate because `20` qualifying programme-years are submission-ready.
 - At least `20` submission-ready programme-year schedules are required for release, and the current evidence satisfies this gate.
 - Visual exports are supplementary outputs and must not change the official Template 2 workbook.
 - Quarantined input demand and scheduler search failures must remain reported separately.
@@ -175,18 +177,18 @@ Preflight, run summary, guarded-generation, Template 2 validation, Template 2 pr
 - Do not present one student as the sole project owner.
 - Do not delete existing branches or tags.
 - Current completeness-gate metrics:
-  - Total teaching occurrences: `3562`
-  - Schedulable occurrences: `3323`
-  - Quarantined input occurrences: `239`
-  - Scheduled occurrences: `3214`
-  - Scheduler search failures: `109`
+  - Total teaching occurrences: `3670`
+  - Schedulable occurrences: `3356`
+  - Quarantined input occurrences: `314`
+  - Scheduled occurrences: `3267`
+  - Scheduler search failures: `89`
   - Scheduled hard-constraint violations: `0`
-  - Coverage of schedulable demand: `96.72%`
-  - Coverage of total recorded demand: `90.23%`
-  - Proposed timetable rows: `3006`
-  - All-valid scheduled Template 2 rows: `2980`
-  - Submission-ready Template 2 populated rows: `212`
-  - Qualifying submission-ready programme-years: `23`
+  - Coverage of schedulable demand: `97.35%`
+  - Coverage of total recorded demand: `89.02%`
+  - Proposed timetable rows: `3065`
+  - All-valid scheduled Template 2 rows: `3039`
+  - Submission-ready Template 2 populated rows: `195`
+  - Qualifying submission-ready programme-years: `20`
   - Template 2 readiness: `PASS`
   - Visual export status: `PASS`
   - Fixed-session integrity status: `PASS`
@@ -553,13 +555,13 @@ For Engineering scope:
 - Historical phase metrics have been superseded by the completeness-gate result recorded above.
 - Release validator: `PASS` under the strict Template 2 completeness gate.
 - Current Engineering scheduling result:
-  - Total teaching occurrences: `3562`
-  - Schedulable occurrences: `3323`
-  - Quarantined input occurrences: `239`
-  - Scheduled occurrences: `3214`
-  - Scheduler search failures: `109`
-  - Coverage of schedulable demand: `96.72%`
-  - Coverage of total recorded demand: `90.23%`
+  - Total teaching occurrences: `3670`
+  - Schedulable occurrences: `3356`
+  - Quarantined input occurrences: `314`
+  - Scheduled occurrences: `3267`
+  - Scheduler search failures: `89`
+  - Coverage of schedulable demand: `97.35%`
+  - Coverage of total recorded demand: `89.02%`
   - Scheduled hard-constraint violations: `0`
   - Template 2 readiness: `PASS`
   - Visual export status: `PASS`
@@ -748,6 +750,19 @@ Initial pre-reconciliation findings recorded for that task:
 - Report, presentation and demonstration materials must use the same frozen evidence.
 - AI-generated claims must be checked against actual workbooks and test output.
 
+## Project Requirements Alignment Phase
+
+- The formal module requirements, project proposal and lecturer clarifications are authoritative for this phase.
+- Valid official fixed sessions are anchored first and remain immutable; all non-fixed scheduling must obey hard constraints around them.
+- Conflicting fixed source rows must remain visible for manual resolution and must not be silently moved.
+- Common-module consolidation must respect the supplied module, year and participating-programme mapping rather than module code alone.
+- Combined common-module enrolment must count each participating cohort once and preserve one shared assignment for the mapped cohorts.
+- Public-holiday blocking must use authoritative trimester calendar evidence; an empty production holiday configuration is not sufficient evidence.
+- Full input validation should run at the upload boundary. Global errors block generation, while safely isolated record errors are quarantined and reported.
+- Template 2 `Room1` must continue to use `assignment.room.room_id`.
+- Scheduled assignments must continue to have zero hard-constraint violations, and unresolved demand must remain visible.
+- Existing release metrics are a baseline only. Any changed common-module or calendar interpretation requires a fresh full Engineering validation before metrics are updated.
+
 ## Important Commands
 
 Run tests from inside the `timetable_scheduler` folder:
@@ -760,7 +775,7 @@ py -m pytest -q
 Expected result:
 
 ```text
-314 passed
+331 passed
 ```
 
 Run DSC demo:
@@ -784,11 +799,11 @@ python main.py --scope eng --skip-optimisation --max-candidate-patterns 300 --ma
 Expected key result for the current completeness-gate run:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
 Template 2 readiness: PASS
 Visual export status: PASS

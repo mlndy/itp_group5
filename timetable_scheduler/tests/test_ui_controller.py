@@ -43,6 +43,7 @@ def make_result(tmp_path: Path) -> PipelineResult:
     for key, filename in {
         "proposed_timetable": "Proposed_Timetable.xlsx",
         "submission_ready_timetable": "Template2_Submission_Ready.xlsx",
+        "template2_visuals": "Template2_With_Visuals.xlsx",
         "proposed_template2": "Template2.xlsx",
         "stakeholder_views": "stakeholder_views.xlsx",
         "run_summary": "run_summary.xlsx",
@@ -313,12 +314,12 @@ def test_pipeline_result_maps_to_simple_display_values(tmp_path: Path) -> None:
 
     values = controller.display_values(make_result(tmp_path))
 
-    assert values["Coverage of schedulable teaching occurrences"] == "100.00% of schedulable teaching occurrences"
-    assert values["Scheduled teaching occurrences"] == "93 teaching occurrences"
-    assert values["Scheduling requirements needing review"] == "2 scheduling requirements"
-    assert values["Scheduler placement failures"] == "0 teaching occurrences"
+    assert values["Coverage of schedulable teaching occurrences"] == "100.00%"
+    assert values["Scheduled teaching occurrences"] == "93"
+    assert values["Scheduling requirements needing review"] == "2"
+    assert values["Scheduler placement failures"] == "0"
     assert values["Hard conflicts"] == "0"
-    assert values["Visual timetable status"] == "Visual timetable files created"
+    assert values["Visual timetable status"] == "Created"
     assert "DSC inclusion" not in values
 
 
@@ -331,6 +332,7 @@ def test_friendly_output_keys_map_to_expected_files(tmp_path: Path) -> None:
     actions = controller.output_actions()
     assert actions["proposed_timetable"].description == "View the generated timetable ready for review."
     assert actions["submission_ready_timetable"].output_key == "submission_ready_timetable"
+    assert actions["template2_visuals"].output_key == "template2_visuals"
     assert actions["programme_visuals"].label == "Open Programme Timetables"
     assert actions["tutor_visuals"].label == "Open Tutor Timetables"
     assert actions["room_visuals"].label == "Open Room Timetables"

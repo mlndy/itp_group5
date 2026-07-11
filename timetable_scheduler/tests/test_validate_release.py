@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 import validate_release
 
@@ -331,6 +331,7 @@ def _create_release_workbooks(
         "guarded_report": tmp_path / "guarded_generation_report.xlsx",
         "template2_validation": tmp_path / "template2_submission_validation.xlsx",
         "template2_submission": tmp_path / "Template2_Submission_Ready.xlsx",
+        "template2_visuals": tmp_path / "Template2_With_Visuals.xlsx",
         "template2_reconciliation": tmp_path / "template2_programme_year_reconciliation.xlsx",
         "visual_validation": tmp_path / "timetable_visualisation_validation.xlsx",
         "fixed_integrity": tmp_path / "fixed_session_integrity_validation.xlsx",
@@ -345,6 +346,14 @@ def _create_release_workbooks(
     _create_guarded_report(paths["guarded_report"])
     _create_template2_validation(paths["template2_validation"])
     _create_template2_submission(paths["template2_submission"])
+    _create_template2_submission(paths["template2_visuals"])
+    visual_companion = load_workbook(paths["template2_visuals"])
+    visual_companion.create_sheet("VIS_Index")
+    for index in range(validate_release.MIN_SUBMISSION_READY_PROGRAMME_YEARS):
+        visual_companion.create_sheet(f"VIS_Programme_{index + 1}")
+    visual_companion.create_sheet("VIS_Legend")
+    visual_companion.create_sheet("VIS_Data")
+    visual_companion.save(paths["template2_visuals"])
     _create_template2_reconciliation(paths["template2_reconciliation"])
     _create_visual_validation(paths["visual_validation"])
     _create_fixed_integrity(paths["fixed_integrity"])
@@ -370,6 +379,7 @@ def _validate(paths: dict[str, Path], *, test_root: Path | None = None) -> valid
         paths["programme_visuals"],
         paths["tutor_visuals"],
         paths["room_visuals"],
+        paths["template2_visuals"],
         test_root or Path(__file__).resolve().parent,
     )
 
@@ -565,7 +575,10 @@ def test_missing_dsc_produces_fail(tmp_path: Path) -> None:
 def test_guarded_schedulable_split_must_match_v1_1_metrics(tmp_path: Path) -> None:
     """Schedulable demand must equal scheduled occurrences plus search failures."""
     paths = _create_release_workbooks(tmp_path)
-    _create_guarded_report(paths["guarded_report"], search_failures=89)
+    _create_guarded_report(
+        paths["guarded_report"],
+        search_failures=validate_release.EXPECTED_SEARCH_FAILURE_OCCURRENCES + 1,
+    )
 
     result = _validate(paths)
 

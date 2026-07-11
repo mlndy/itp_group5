@@ -45,9 +45,16 @@ from engine.remarks_interpreter import (
     is_hard_enforceable,
 )
 from engine.resource_audit import ResourceAudit, audit_resources
-from generator.scheduler import get_candidate_rooms, schedulable_weeks
+from generator.scheduler import get_candidate_rooms, schedulable_course_weeks
 
 PREFLIGHT_COLUMNS = ["severity", "entity_type", "entity_id", "issue", "recommendation"]
+PREFLIGHT_DETAIL_COLUMNS = [
+    "issue_code",
+    "disposition",
+    "source_file",
+    "source_sheet",
+    "source_row",
+]
 VIOLATION_COLUMNS = ["Module", "Activity", "Programme/Year", "Week", "Day", "Start", "Room", "Violation"]
 UNSCHEDULED_ANALYSIS_COLUMNS = [
     "Original Reason",
@@ -245,7 +252,18 @@ def export_preflight_report(issues: list[dict[str, str]], output_path: Path) -> 
             "recommendation": "Proceed with scheduling.",
         }
     ]
-    pd.DataFrame(rows, columns=PREFLIGHT_COLUMNS).to_excel(output_path, sheet_name="Preflight Issues", index=False)
+    available_detail_columns = [
+        column
+        for column in PREFLIGHT_DETAIL_COLUMNS
+        if any(column in row for row in rows)
+    ]
+    extra_columns = sorted(
+        set().union(*(row.keys() for row in rows))
+        - set(PREFLIGHT_COLUMNS)
+        - set(available_detail_columns)
+    )
+    columns = [*PREFLIGHT_COLUMNS, *available_detail_columns, *extra_columns]
+    pd.DataFrame(rows, columns=columns).to_excel(output_path, sheet_name="Preflight Issues", index=False)
 
 
 def _snapshot(
@@ -509,7 +527,7 @@ def _feasible_start_window_count(course: Course, compatible_rooms: list[Room]) -
     """Count room/week/day/start windows before occupancy clash checks."""
     count = 0
     for room in compatible_rooms:
-        for week in schedulable_weeks(course.teaching_weeks):
+        for week in schedulable_course_weeks(course):
             for day in VALID_DAYS:
                 for start_time in VALID_START_TIMES:
                     candidate = Assignment(course=course, room=room, timeslot=TimeSlot(day, start_time, week))
@@ -598,7 +616,7 @@ def _residual_f2f_analysis_df(
             key=lambda room: (room.capacity, room.room_id),
         )
         scheduled_weeks = scheduled_by_key.get(key, set())
-        schedulable = set(schedulable_weeks(course.teaching_weeks))
+        schedulable = set(schedulable_course_weeks(course))
         failed_weeks = set(data["failed_weeks"])  # type: ignore[arg-type]
         unscheduled_weeks = failed_weeks or (schedulable - scheduled_weeks)
         classification, evidence = _classify_residual_f2f(
@@ -1101,7 +1119,7 @@ def _exception_queue_df(
             assignment,
             reasons,
             compatible_rooms,
-            len(schedulable_weeks(assignment.course.teaching_weeks)),
+            len(schedulable_course_weeks(assignment.course)),
         )
         missing_weeks = sorted({_failed_week(reason) for reason in reasons if _failed_week(reason) is not None})
         rows.append(
@@ -1251,7 +1269,7 @@ def _scheduled_text(course: Course, assignments: list[Assignment]) -> str:
     scheduled_weeks = {assignment.timeslot.week for assignment in assignments if assignment.timeslot is not None}
     if not scheduled_weeks:
         return "No"
-    required_weeks = set(schedulable_weeks(course.teaching_weeks))
+    required_weeks = set(schedulable_course_weeks(course))
     if required_weeks and required_weeks <= scheduled_weeks:
         return "Yes"
     return "Partial"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.utils.cell import range_boundaries
 
 from data.models import Assignment, Course, Room, TimeSlot
 from output.timetable_visualizer import (
@@ -13,6 +14,7 @@ from output.timetable_visualizer import (
     build_programme_visual_entries,
     build_room_visual_entries,
     build_tutor_visual_entries,
+    export_template2_visual_workbook,
     export_timetable_visuals,
     safe_sheet_name,
     scheduled_assignment_id,
@@ -245,6 +247,55 @@ def test_export_visual_workbooks_and_validation_pass(tmp_path: Path) -> None:
                 assert "Lane Quality" in workbook.sheetnames
         finally:
             workbook.close()
+
+
+def test_template2_visual_copy_preserves_official_sheets_and_room1(tmp_path: Path) -> None:
+    """Embedded visuals should be additive to a copied official workbook."""
+    from openpyxl import Workbook
+
+    source = tmp_path / "Template2_Submission_Ready.xlsx"
+    output = tmp_path / "Template2_With_Visuals.xlsx"
+    workbook = Workbook()
+    timetable = workbook.active
+    timetable.title = "Timetable"
+    timetable.append(["Module", "Room1", "Remark"])
+    timetable.append(["ENG1001", "R1", "Scheduled row"])
+    official_sheets = ["Timetable"]
+    for index in range(2, 17):
+        name = f"Official {index}"
+        workbook.create_sheet(name)
+        official_sheets.append(name)
+    workbook.save(source)
+    assignment = make_assignment()
+    entries = aggregate_visual_entries(build_programme_visual_entries([assignment], programme_rows()))
+
+    sheet_count = export_template2_visual_workbook(
+        template2_source_path=source,
+        output_path=output,
+        entries=entries,
+        programme_rows=programme_rows(),
+    )
+
+    original = load_workbook(source, read_only=True, data_only=False)
+    enriched = load_workbook(output, read_only=False, data_only=False)
+    try:
+        assert sheet_count == 1
+        assert original.sheetnames == official_sheets
+        assert enriched.sheetnames[:16] == official_sheets
+        assert enriched["Timetable"]["B2"].value == "R1"
+        assert [cell.value for cell in enriched["Timetable"][1]] == ["Module", "Room1", "Remark"]
+        assert "VIS_Index" in enriched.sheetnames
+        assert "VIS_Legend" in enriched.sheetnames
+        assert "VIS_Data" in enriched.sheetnames
+        programme_sheet_name = next(name for name in enriched.sheetnames if name.startswith("VIS_ENG"))
+        assert enriched["VIS_Index"].page_setup.orientation == "landscape"
+        assert enriched["VIS_Index"].page_setup.fitToWidth == 1
+        print_area = str(enriched[programme_sheet_name].print_area).replace("$", "").replace("'", "").split("!")[-1]
+        assert print_area
+        assert enriched[programme_sheet_name].max_row > range_boundaries(print_area)[3]
+    finally:
+        original.close()
+        enriched.close()
 
 
 def test_programme_visual_sheet_shows_incomplete_banner(tmp_path: Path) -> None:

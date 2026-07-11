@@ -12,6 +12,7 @@ from data.loader import (
     detect_workbook_role,
     export_loader_report,
     load_consolidated_schedule,
+    load_common_module_rules,
     load_courses_from_folder,
     load_courses_from_requirements,
     parse_teaching_weeks,
@@ -22,6 +23,33 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "Data"
 DATA_TEMPLATE1 = DATA_DIR / "Requirements Template.xlsx"
 DATA_TEMPLATE2 = DATA_DIR / "Upload template_System (Template 2).xlsx"
+
+
+def test_common_module_rules_preserve_year_programmes_and_exclusions(tmp_path: Path) -> None:
+    """Common-module loading should retain supplied cohort membership."""
+    path = tmp_path / "common.csv"
+    path.write_text(
+        "Module,Year,Programmes,Remarks (if any)\n"
+        'ENG1001,1,"All programmes (except DSC, EDE & METS) + CEG (ICT)",\n'
+        'INF1003,2,"RSE and ICT",\n',
+        encoding="utf-8",
+    )
+
+    rules = load_common_module_rules(path)
+
+    assert rules[0].module_codes == ("ENG1001",)
+    assert rules[0].year == 1
+    assert rules[0].all_programmes is True
+    assert rules[0].excluded_programmes == ("DSC", "EDE", "METS")
+    assert rules[1].programmes == ("RSE", "ICT")
+    assert rules[1].year == 2
+
+
+def test_delivery_mode_normalises_ftf_abbreviation() -> None:
+    """The supplied FTF abbreviation should be treated as face-to-face."""
+    from data.loader import normalise_delivery_mode
+
+    assert normalise_delivery_mode("FTF") == "f2f"
 
 
 def _write_requirement_workbook(path: Path, headers: list[str], rows: list[list[object]]) -> None:
