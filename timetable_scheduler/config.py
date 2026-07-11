@@ -7,7 +7,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
 DATA_DIR = PROJECT_ROOT / "Data"
-INPUT_DIR = DATA_DIR if DATA_DIR.exists() else BASE_DIR / "input"
+INPUT_DIR = DATA_DIR
 OUTPUT_DIR = BASE_DIR / "output_files"
 GENERATED_DIR = BASE_DIR / "generated"
 

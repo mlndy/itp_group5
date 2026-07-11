@@ -11,6 +11,7 @@ from config import (
     DEFAULT_ROOM_FILE,
     DEFAULT_TEMPLATE2_FILE,
     DEFAULT_UNI_WIDE_MODULE_FILE,
+    INPUT_DIR,
 )
 from data.loader import WorkbookRole, detect_workbook_role, load_common_modules, load_courses_from_folder
 
@@ -21,6 +22,7 @@ DATA_DIR = PROJECT_ROOT / "Data"
 
 def test_default_dataset_paths_resolve_to_supplied_data_folder() -> None:
     """Runtime defaults should point at the supplied Engineering dataset when present."""
+    assert INPUT_DIR == DATA_DIR
     assert DEFAULT_ENGINEERING_FOLDER == DATA_DIR / "Requirements_ENG"
     assert DEFAULT_COMMON_MODULE_FILE == DATA_DIR / "Common Modules(Sheet1).csv"
     assert DEFAULT_ROOM_FILE == DATA_DIR / "Venue Information(Campus Court).csv"
@@ -36,6 +38,8 @@ def test_default_dataset_paths_resolve_to_supplied_data_folder() -> None:
         DEFAULT_UNI_WIDE_MODULE_FILE,
     ]:
         assert path.exists()
+    legacy_input = PROJECT_ROOT / "timetable_scheduler" / "input"
+    assert not legacy_input.exists()
 
 
 def test_engineering_requirement_workbooks_are_template1_structured() -> None:

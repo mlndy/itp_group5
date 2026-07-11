@@ -13,6 +13,7 @@ DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "dist" / "itp_group5_prototype_v1.1.0.zip"
 EXCLUDED_DIR_NAMES = {
     ".git",
     ".tmp",
+    "tmp",
     ".venv",
     "venv",
     "env",
@@ -20,6 +21,7 @@ EXCLUDED_DIR_NAMES = {
     "__pycache__",
     "generated",
     "output_files",
+    "output",
     "dist",
     "final_verification",
     ".vscode",
@@ -87,6 +89,8 @@ class ReleaseBuildResult:
 
 def is_excluded(relative_path: Path) -> bool:
     """Return True when a path should be excluded from the release ZIP."""
+    if relative_path.parts[:2] == ("timetable_scheduler", "input"):
+        return True
     if any(part in EXCLUDED_DIR_NAMES for part in relative_path.parts):
         return True
     return any(fnmatch.fnmatch(relative_path.name, pattern) for pattern in EXCLUDED_FILE_PATTERNS)

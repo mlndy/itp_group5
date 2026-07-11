@@ -43,7 +43,7 @@ The team reviewed implementation choices, corrected inaccurate assumptions and r
 Final validation focuses on:
 
 - `0` scheduled hard-constraint violations;
-- `97.15%` coverage of schedulable demand;
+- `97.35%` coverage of schedulable demand;
 - quarantined records remaining visible;
 - Template 2 readiness `PASS`;
 - visual export validation `PASS`;

@@ -18,6 +18,9 @@ final_verification/
 # Editor and temporary files
 .vscode/
 .idea/
+.tmp/
+tmp/
+output/
 .DS_Store
 Thumbs.db
 ~$*.xlsx

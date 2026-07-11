@@ -1,5 +1,22 @@
 # Report Evidence
 
+## Current Report PDF Update Map
+
+The supplied `DSC2204_ITP_Group5_Report.pdf` was exported before the latest requirements-alignment validation. Its design and responsible-AI appendix remain usable, but the following pages contain superseded release figures:
+
+| Printed page | Required focused update |
+| --- | --- |
+| 5 | In the Abstract, replace `3562 / 239 / 3323 / 3214 / 96.72% / 23 programme-years` with `3670 / 314 / 3356 / 3267 / 97.35% / 20 programme-years`. |
+| 7 | Update the executive-summary metrics and Template 2 counts to the current validation record below. |
+| 11 and 13 | Reconcile recorded demand as `3670 = 314 quarantined + 3356 schedulable`, and schedulable demand as `3356 = 3267 scheduled + 89 search failures`. |
+| 17 | Replace `314 tests` with `331 tests`; replace the run ID with `20260711_213010_ca078c`; update Table 8 scheduling totals. |
+| 18 | Update the outcome table and chart to `3267 scheduled`, `89 search failures`, `314 quarantined`, `403 unresolved`, `97.35%` schedulable coverage and `89.02%` total coverage. Keep the fixed-session submetrics `834 / 595 / 239` unchanged. Update Template 2 to `20` qualifying programme-years, `195` strict rows and `3039` all-valid rows. |
+| 19 | Update the evidence table and effectiveness discussion to the same current metrics. State that meeting exactly `20` qualifying programme-years satisfies the required minimum; do not claim `23`. |
+| 23 | Update the conclusion to the current validation record and describe the separate `Template2_With_Visuals.xlsx` companion output. |
+| 26 | In the AI governance table, replace the old frozen-run figures with `3267 scheduled`, `314 quarantined`, `89 search failures` and `20` qualifying programme-years. |
+
+The focused implementation additions since that PDF export are authoritative root-`Data/` input handling, stronger upload-boundary traceability, calendar-aware demand validation, evidence-based common-module handling, corrected remarks reconciliation, the separate visual Template 2 companion workbook and the refined staged desktop workflow. These changes preserve zero scheduled hard violations and do not change the official Template 2 workbook structure.
+
 ## Current Completeness-Gate Evidence
 
 The current evidence is produced by the Engineering guarded-generation run. It validates scheduling safety, fixed-session handling, stakeholder visual timetable exports and the stricter Template 2 completeness gate.
@@ -87,23 +104,17 @@ Template 2 readiness: PASS
 Visual export status: PASS
 ```
 
-The following artefact hashes belong to the earlier all-years hotfix validation and are retained only as historical traceability. They are not the current release evidence; the fresh release package records its own manifest and checksum.
+Current clean source package after repository cleanup:
 
-| Artefact | SHA-256 |
-| --- | --- |
-| `run_summary.xlsx` | `a5697ea2acce89090c08a4b207ab0d0943229d9f34c429cead8f01e4c0447bbf` |
-| `guarded_generation_report.xlsx` | `0a106695c3557f4efef8b6886c7e642d78f15396b6a03cf18aefa8559078eac6` |
-| `template2_submission_validation.xlsx` | `1f2f0d1c84ccce2726278489740c4e785722c535a66d30864b359876d0acc35f` |
-| `template2_programme_year_reconciliation.xlsx` | `cc99ab096d6bad7564481ede7becb3bb9502bd2eec358e46e97790f5d9b66dfd` |
-| `template2_exclusion_audit.xlsx` | `63ced983aa70166b388e42c6725d4737b359d320896deec0b96c90bb7f9baa5d` |
-| `timetable_visualisation_validation.xlsx` | `ffa07edfe820830fefa33f73609477af7cb15b5283320b987d1213bd6b5f2498` |
-| `run_manifest.xlsx` | `525af6c4ef738a4a16bb45e69bef3870ad1223b0b3a080a4e0e6a9817ac2f21a` |
-| `final_timetable_engineering_cluster.xlsx` | `b83ec0c1f9d3d9b35a9462e2610d29bca215fe2dd72dffd7cf670382c6e1eefc` |
-| `Template2_Submission_Ready.xlsx` | `193a765d959a1be5890cf68eea74bf59e4c3431808eefda54bc81a9aa8512078` |
-| `Template2_All_Valid_Scheduled_Rows.xlsx` | `c1ee159d885ea144723c2c54610c43d60754deb096ec79b5bbbba9dd9b9fbb2f` |
-| `Programme_Timetable_Visuals.xlsx` | `376a1ebf91d3800eb342285e7f6310be3eeac9ddc1b1e711f282f51d6f8de057` |
-| `Tutor_Timetable_Visuals.xlsx` | `dfaf4fafa4aa8238a86cf04dbb2f5a80a30bae768b643526d2472a21154b1eeb` |
-| `Room_Timetable_Visuals.xlsx` | `e1ccdd6e6502d6a05eb96effcdfa0206fa262789775b00aaec6b97e270b35310` |
+```text
+File: dist/itp_group5_prototype_v1.1.0.zip
+Files: 171
+Size: 4.70 MB
+Legacy input mirror entries: 0
+Generated output entries: 0
+```
+
+Record the final SHA-256 externally after the last package build; embedding a package hash inside a file contained by that same package would invalidate it. Do not reuse hashes from earlier all-years or completeness-gate runs.
 
 ## Project Narrative For Report
 
