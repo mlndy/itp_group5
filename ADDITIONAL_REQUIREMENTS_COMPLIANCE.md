@@ -18,9 +18,9 @@ Evidence:
 Current completeness-gate evidence:
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
 ```
 
 The quarantined occurrences are deliberately excluded from valid scheduled rows and remain visible for staff review.
@@ -57,15 +57,16 @@ Evidence:
 - Submission validation evidence is exported to `timetable_scheduler/generated/template2_submission_validation.xlsx`.
 - The official proposed timetable is `timetable_scheduler/output_files/final_timetable_engineering_cluster.xlsx`.
 - The submission-ready workbook is `timetable_scheduler/output_files/Template2_Submission_Ready.xlsx`.
+- The visual companion workbook is `timetable_scheduler/output_files/Template2_With_Visuals.xlsx`.
 
 Current completeness-gate output evidence:
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
@@ -88,12 +89,12 @@ Evidence:
 Current completeness-gate visual evidence:
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0

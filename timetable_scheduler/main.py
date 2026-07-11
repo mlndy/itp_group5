@@ -38,6 +38,7 @@ from config import (
     DEFAULT_TEMPLATE2_EXCLUSION_AUDIT_FILE,
     DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE,
     DEFAULT_TEMPLATE2_SUBMISSION_FILE,
+    DEFAULT_TEMPLATE2_VISUAL_FILE,
     DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE,
     DEFAULT_TEMPLATE2_FILE,
     DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
@@ -48,6 +49,7 @@ from data.fixed_sessions import export_fixed_sessions_audit, load_fixed_sessions
 from data.loader import (
     LoaderReport,
     export_loader_report,
+    load_common_module_rules,
     load_common_modules,
     load_courses_from_folder,
     load_courses_from_requirements,
@@ -70,7 +72,7 @@ from engine.guarded_generation import (
     quarantined_requirement_courses,
 )
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
-from engine.preflight_validator import run_preflight_checks
+from engine.preflight_validator import partition_preflight_courses, run_preflight_checks
 from engine.remarks_comparison import export_remarks_coverage_comparison
 from engine.remarks_interpreter import courses_with_effective_remark_durations, export_remarks_audit
 from engine.resource_audit import audit_resources
@@ -249,9 +251,17 @@ def _run_metadata(args: argparse.Namespace) -> dict[str, object]:
     }
 
 
-def _print_demand_audit(courses: list[Course], assignments: list) -> None:
+def _print_demand_audit(
+    courses: list[Course],
+    assignments: list,
+    input_course_records: int | None = None,
+) -> None:
     """Print invariant demand metrics for Engineering evidence."""
-    metrics = build_demand_metrics(courses, assignments, input_course_records=len(courses))
+    metrics = build_demand_metrics(
+        courses,
+        assignments,
+        input_course_records=input_course_records if input_course_records is not None else len(courses),
+    )
     status = "PASS" if metrics.is_consistent else "FAIL"
     print("\nDemand metric audit:")
     print(f"  input course records: {metrics.input_course_records}")
@@ -469,9 +479,12 @@ def main() -> None:
     """Load data, generate timetable, optimise, and export reports."""
     args = parse_args()
     print("Loading input data...")
+    common_module_rules = load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
     common_modules = load_common_modules(DEFAULT_COMMON_MODULE_FILE)
     courses, loader_report = load_courses(args.scope, common_modules)
     rooms = load_rooms_from_csv(DEFAULT_ROOM_FILE)
+    validated_courses = courses
+    preflight_quarantines = []
     export_loader_report(loader_report, DEFAULT_LOADER_REPORT_FILE)
 
     print(f"Scope: {args.scope}")
@@ -492,6 +505,11 @@ def main() -> None:
         print("Skipped preflight validation.")
     else:
         preflight_issues = run_preflight_checks(courses, rooms)
+        validated_courses, preflight_quarantines, _course_preflight_issues = partition_preflight_courses(
+            courses,
+            rooms,
+            common_module_rules,
+        )
         export_preflight_report(preflight_issues, DEFAULT_PREFLIGHT_REPORT_FILE)
         print(f"Preflight issues: {len(preflight_issues)}")
         print(f"Saved: {DEFAULT_PREFLIGHT_REPORT_FILE}")
@@ -500,19 +518,19 @@ def main() -> None:
     fixed_assignments: list = []
     fixed_conflict_issues: list[dict[str, object]] = []
     guarded_state = None
-    schedule_courses = courses
-    demand_courses = courses
+    schedule_courses = validated_courses
+    demand_courses = validated_courses
     programme_completeness_rows: list[dict[str, object]] = []
     if args.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         print("\nValidating fixed-session requirements...")
         fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
         export_fixed_sessions_audit(fixed_loader_report, DEFAULT_FIXED_SESSIONS_AUDIT_FILE)
-        reconciliation_report = reconcile_fixed_sessions(fixed_sessions, courses, fixed_loader_report)
+        reconciliation_report = reconcile_fixed_sessions(fixed_sessions, validated_courses, fixed_loader_report)
         export_fixed_reconciliation_report(reconciliation_report, DEFAULT_FIXED_RECONCILIATION_FILE)
         fixed_assignments, fixed_mapping_issues = create_fixed_assignments(fixed_sessions, rooms)
         fixed_conflict_issues = validate_fixed_assignments(fixed_assignments)
         guarded_state = build_guarded_generation_state(
-            courses=courses,
+            courses=validated_courses,
             rooms_loaded=len(rooms),
             fixed_sessions=fixed_sessions,
             fixed_loader_report=fixed_loader_report,
@@ -520,6 +538,10 @@ def main() -> None:
             fixed_assignments=fixed_assignments,
             fixed_assignment_issues=fixed_mapping_issues + fixed_conflict_issues,
         )
+        guarded_state.quarantined_requirements = [
+            *preflight_quarantines,
+            *guarded_state.quarantined_requirements,
+        ]
         readiness = build_input_readiness_result(
             fixed_loader_report=fixed_loader_report,
             reconciliation_report=reconciliation_report,
@@ -574,7 +596,7 @@ def main() -> None:
             print("Generation blocked because global input issues were found.")
             raise SystemExit(1)
         fixed_assignments = guarded_state.anchored_fixed_assignments
-        schedule_courses = adjusted_courses_after_exact_matches(courses, reconciliation_report)
+        schedule_courses = adjusted_courses_after_exact_matches(validated_courses, reconciliation_report)
         demand_courses = schedule_courses + _fixed_requirement_courses(fixed_assignments) + quarantined_requirement_courses(guarded_state.quarantined_requirements)
 
     print("\nGenerating initial schedule...")
@@ -583,14 +605,15 @@ def main() -> None:
         schedule_courses,
         enabled=remarks_enabled,
     )
+    quarantined_requirements = (
+        guarded_state.quarantined_requirements
+        if guarded_state is not None
+        else preflight_quarantines
+    )
     demand_courses = [
         *schedule_courses,
         *_fixed_requirement_courses(fixed_assignments),
-        *(
-            quarantined_requirement_courses(guarded_state.quarantined_requirements)
-            if guarded_state is not None
-            else []
-        ),
+        *quarantined_requirement_courses(quarantined_requirements),
     ]
 
     def _progress(position: int, total: int, course: Course) -> None:
@@ -682,7 +705,7 @@ def main() -> None:
     export_remarks_audit(courses, DEFAULT_REMARKS_AUDIT_FILE, assignments=final_schedule)
     print(f"Saved: {DEFAULT_REMARKS_AUDIT_FILE}")
     if args.audit_demand_metrics:
-        _print_demand_audit(demand_courses, final_schedule)
+        _print_demand_audit(demand_courses, final_schedule, input_course_records=len(courses))
 
     remarks_comparison_path = None
     if args.scope == "eng" and not args.disable_remark_interpretation:
@@ -752,7 +775,7 @@ def main() -> None:
         programme_completeness_rows = build_programme_completeness_rows(
             demand_courses,
             final_schedule,
-            guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements,
         )
         complete_programmes = complete_programme_set(programme_completeness_rows)
         export_all_valid_scheduled_schedule(
@@ -778,7 +801,7 @@ def main() -> None:
             rooms,
             DEFAULT_TEMPLATE2_FILE,
             all_valid_workbook_path=DEFAULT_TEMPLATE2_ALL_VALID_FILE,
-            quarantined_requirements=guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements=quarantined_requirements,
         )
         export_template2_validation_report(template2_validation, DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE)
         export_template2_programme_year_reconciliation(template2_validation, DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE)
@@ -792,7 +815,7 @@ def main() -> None:
             fixed_sessions,
             final_schedule,
             DEFAULT_FIXED_SESSION_INTEGRITY_FILE,
-            guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements,
         )
         print(f"Saved: {DEFAULT_TEMPLATE2_ALL_VALID_FILE}")
         print(f"Saved: {DEFAULT_TEMPLATE2_SUBMISSION_FILE}")
@@ -854,10 +877,13 @@ def main() -> None:
             tutor_path=DEFAULT_TUTOR_VISUALS_FILE,
             room_path=DEFAULT_ROOM_VISUALS_FILE,
             validation_path=DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
+            template2_source_path=DEFAULT_TEMPLATE2_SUBMISSION_FILE,
+            template2_visual_path=DEFAULT_TEMPLATE2_VISUAL_FILE,
         )
         print(f"Saved: {DEFAULT_PROGRAMME_VISUALS_FILE}")
         print(f"Saved: {DEFAULT_TUTOR_VISUALS_FILE}")
         print(f"Saved: {DEFAULT_ROOM_VISUALS_FILE}")
+        print(f"Saved: {DEFAULT_TEMPLATE2_VISUAL_FILE}")
         print(f"Saved: {DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE}")
         print(f"Visual timetable export status: {visual_result.status}")
     except Exception as exc:  # pragma: no cover - preserves official outputs on workbook failures
@@ -869,6 +895,7 @@ def main() -> None:
             "programme_visuals": DEFAULT_PROGRAMME_VISUALS_FILE,
             "tutor_visuals": DEFAULT_TUTOR_VISUALS_FILE,
             "room_visuals": DEFAULT_ROOM_VISUALS_FILE,
+            "template2_visuals": DEFAULT_TEMPLATE2_VISUAL_FILE,
             "visualisation_validation": DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
         }
     )

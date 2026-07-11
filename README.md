@@ -1,171 +1,209 @@
 # Engineering Timetable Scheduler
 
-## Overview
+A local Python prototype that converts consolidated SIT Engineering Cluster requirements into a hard-constraint-safe proposed timetable, including DSC. It validates source data, anchors official fixed sessions, schedules flexible demand around them, and exports Template 2, visual timetables and review evidence.
 
-This repository contains a local Python prototype for generating a proposed SIT Engineering Cluster timetable, including DSC.
+| Release check | Result |
+| --- | ---: |
+| Automated tests | `331 passed` |
+| Scheduled hard violations | `0` |
+| Schedulable-demand coverage | `97.35%` |
+| Template 2 readiness | `PASS` |
+| Qualifying programme-years | `20 / 20` |
+| Fixed-session integrity | `PASS` |
+| Visual validation | `PASS` |
+| DSC inclusion | `PASS` |
 
-The system:
+## Workflow
 
-- reads consolidated scheduling requirements and bundled Engineering data;
-- validates workbook structure and source records;
-- separates fixed and non-fixed sessions;
-- anchors valid fixed sessions exactly as supplied;
-- quarantines unsafe records instead of guessing missing information;
-- schedules non-fixed classes around fixed reservations;
-- checks hard constraints and reports unresolved cases;
-- applies bounded soft-constraint optimisation when requested;
-- exports the proposed timetable and submission-ready Template 2 workbook;
-- creates programme, tutor and room visual timetable workbooks;
-- generates validation, exception and traceability evidence.
+```mermaid
+flowchart LR
+    A["Consolidated Schedule"] --> B["Input validation"]
+    B --> C["Fixed-session anchoring"]
+    C --> D["Safe schedule generation"]
+    D --> E["Hard and soft checks"]
+    E --> F["Template 2 and visual outputs"]
+    B --> G["Quarantine and review reports"]
+    D --> H["Unscheduled reasons"]
+```
 
-The prototype is intended to improve the quality of life of timetabling staff by automating repetitive placement, checking, formatting and reporting work while keeping staff in control of exceptions and final approval.
+The scheduler never improves coverage by accepting a hard violation. Invalid, ambiguous or unplaceable demand remains visible for staff review.
 
-## User Workflow
+## Capabilities
 
-1. Open the desktop application.
-2. Select the **Consolidated Schedule**.
-3. Click **Generate Timetable**.
-4. Review the **Proposed Timetable**.
-5. Open the submission-ready workbook, evidence reports and visual timetables.
-6. Review unscheduled or quarantined cases.
-7. Approve or manually resolve exceptions.
+- Detects workbook roles from worksheet structure and headers.
+- Runs upload-boundary preflight validation with source-row traceability.
+- Separates official fixed sessions from non-fixed teaching demand.
+- Preserves room, tutor, student-group, capacity, mode, week-pattern and calendar constraints.
+- Consolidates supported common modules across participating cohorts.
+- Interprets supported scheduling remarks deterministically and reports ambiguous requests.
+- Supports bounded soft-constraint optimisation when runtime permits.
+- Exports official Template 2, a separate visual companion and stakeholder review workbooks.
+- Keeps quarantined and unscheduled demand explicit rather than hiding it.
 
-## Installation
+## Quick Start
 
 Run from Windows PowerShell at the repository root:
 
 ```powershell
-cd C:\Users\Admin\Documents\GitHub\itp_group5
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Run The Desktop Application
+Launch the desktop application:
 
 ```powershell
-cd C:\Users\Admin\Documents\GitHub\itp_group5\timetable_scheduler
+cd timetable_scheduler
 ..\.venv\Scripts\python.exe run_ui.py
 ```
 
-## Command-Line Validation Run
+In the application:
+
+1. Select the **Consolidated Schedule**.
+2. Validate the input and review any warnings.
+3. Generate the timetable.
+4. Open the proposed, submission-ready and visual outputs.
+5. Review quarantined or unscheduled cases before final approval.
+
+## Engineering Validation Run
+
+For the reproducible non-optimised Engineering run:
 
 ```powershell
-cd C:\Users\Admin\Documents\GitHub\itp_group5\timetable_scheduler
+cd timetable_scheduler
 ..\.venv\Scripts\python.exe main.py --scope eng --skip-optimisation --max-candidate-patterns 300 --max-retry-assignments 50 --skip-unscheduled-diagnostics --progress-interval 25 --audit-demand-metrics
 ```
 
-## Outputs
+The bounded command is intended for validation and demonstration. Skipping optimisation keeps runtime predictable without changing hard-constraint safety.
 
-Generated outputs are written under `timetable_scheduler/generated/` and `timetable_scheduler/output_files/`. These folders are intentionally ignored by Git.
+## Input Data
 
-Main outputs:
+The single authoritative bundled dataset is under [`Data/`](Data/):
 
-- `output_files/final_timetable_engineering_cluster.xlsx`: proposed Engineering timetable.
-- `output_files/Template2_Submission_Ready.xlsx`: submission-ready Template 2 workbook.
-- `generated/guarded_generation_report.xlsx`: demand split, quarantined records and programme completeness.
-- `generated/run_summary.xlsx`: scheduling summary, validation checks, run metadata and unscheduled reasons.
-- `generated/template2_submission_validation.xlsx`: Template 2 readiness and source-to-output validation.
-- `generated/timetable_visualisation_validation.xlsx`: visual workbook reconciliation.
-- `output_files/Programme_Timetable_Visuals.xlsx`: programme-year visual timetables.
-- `output_files/Tutor_Timetable_Visuals.xlsx`: tutor visual timetables.
-- `output_files/Room_Timetable_Visuals.xlsx`: room visual timetables.
+| Input | Purpose |
+| --- | --- |
+| `Requirements Template.xlsx` | Consolidated schedule input example using Template 1 structure |
+| `Requirements_ENG/` | Full Engineering programme requirements, including DSC |
+| `Requirements Template_Lab (ENG) - AY25 Tri 1.xlsx` | Official fixed sessions |
+| `Common Modules(Sheet1).csv` | Shared-module mapping |
+| `Venue Information(Campus Court).csv` | Room identifiers and capacities |
+| `TTConstraints_timetline(Constraints).xlsx` | Timetabling constraints |
+| `Uni-Wide Module.xlsx` | University-wide module information |
+| `Upload template_System (Template 2).xlsx` | Official output workbook template |
 
-## Current Completeness-Gate Results
+Raw institutional workbooks are not modified by the scheduler. The removed `timetable_scheduler/input/` folder was a byte-identical legacy mirror and is no longer required.
 
-Current scheduling metrics:
+## Generated Outputs
 
-```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
-Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 3214 / 3323 = 96.72%
-Coverage of total recorded demand: 3214 / 3562 = 90.23%
-```
+Generated files are written to `timetable_scheduler/output_files/` and `timetable_scheduler/generated/`. Both folders are intentionally ignored by Git.
 
-The `90.23%` total-recorded-demand figure includes quarantined source records. The primary scheduling-performance measure is `96.72%` coverage of schedulable demand.
+| Output | Purpose |
+| --- | --- |
+| `final_timetable_engineering_cluster.xlsx` | Full proposed Engineering timetable |
+| `Template2_Submission_Ready.xlsx` | Strict official Template 2 output for complete programme-years |
+| `Template2_With_Visuals.xlsx` | Separate Template 2 companion with programme calendar views |
+| `Template2_All_Valid_Scheduled_Rows.xlsx` | All valid scheduled rows for review |
+| `Programme_Timetable_Visuals.xlsx` | Programme-year timetable views |
+| `Tutor_Timetable_Visuals.xlsx` | Tutor timetable views |
+| `Room_Timetable_Visuals.xlsx` | Room timetable views |
+| `run_summary.xlsx` | Metrics, validation checks and unscheduled reasons |
+| `guarded_generation_report.xlsx` | Schedulable and quarantined demand reconciliation |
+| `preflight_report.xlsx` | Input issues and recommendations |
+| `template2_submission_validation.xlsx` | Template 2 completeness and validity evidence |
+| `timetable_visualisation_validation.xlsx` | Visual-output reconciliation evidence |
 
-Template 2 evidence:
+The official submission workbook retains its required 16-sheet structure. Visual sheets are placed only in the separate companion workbook. Template 2 `Room1` continues to use the assigned room ID.
 
-```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
-Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
-Minimum required programme-year schedules: 20
-Template 2 readiness: PASS
-```
+## Verified Result
 
-The stricter completeness gate requires at least `20` complete submission-ready programme-year schedules. The current branch has `23`, so it preserves safe scheduling evidence and satisfies release readiness.
+Latest isolated Engineering run: `20260711_213010_ca078c`
 
-Visual timetable evidence:
+### Scheduling
 
-```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
-Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
-Missing visual entries: 0
-Unexpected visual entries: 0
-Invalid overlaps: 0
-Visual export status: PASS
-```
+| Metric | Result |
+| --- | ---: |
+| Recorded teaching occurrences | `3,670` |
+| Schedulable occurrences | `3,356` |
+| Quarantined input occurrences | `314` |
+| Scheduled occurrences | `3,267` |
+| Scheduler search failures | `89` |
+| Scheduled hard violations | `0` |
+| Coverage of schedulable demand | `97.35%` |
+| Coverage of total recorded demand | `89.02%` |
 
-Earlier pre-fixed-session v1.0 validation produced `2777` required, `2747` scheduled, `30` unscheduled and `98.92%` baseline coverage. Those values are historical development evidence only, not the final v1.1 result.
+`97.35%` is the scheduling-performance measure because it uses schedulable demand as the denominator. `89.02%` includes quarantined source records and should be read as an input-readiness measure.
 
-## Testing
+### Template 2 And Visuals
 
-Run from the repository root:
+| Metric | Result |
+| --- | ---: |
+| Proposed timetable rows | `3,065` |
+| All-valid Template 2 rows | `3,039` |
+| Strict submission-ready rows | `195` |
+| Invalid Template 2 rows | `0` |
+| Qualifying programme-years | `20` |
+| Programme visual sheets | `98` |
+| Tutor visual sheets | `239` |
+| Room visual sheets | `48` |
+| Missing or unexpected visual entries | `0` |
+
+Earlier v1.0 and intermediate validation figures remain historical development evidence only. Current report and presentation claims should use the result above.
+
+## Tests And Release Validation
+
+Run the complete suite from the repository root:
 
 ```powershell
-cd C:\Users\Admin\Documents\GitHub\itp_group5
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Expected result:
+Expected result: `331 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
 
-```text
-314 passed
-```
-
-Run release validation after generating evidence:
+After generating the Engineering evidence, run:
 
 ```powershell
 .\.venv\Scripts\python.exe validate_release.py
 ```
 
-Expected result:
+Expected result: `FINAL RELEASE VALIDATION: PASS`.
 
-```text
-FINAL RELEASE VALIDATION: PASS
-```
-
-## Release ZIP
-
-Build a clean source ZIP from the repository root:
+Build a clean source package with:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\build_clean_release.py
 ```
 
-The ZIP is written to `dist/itp_group5_prototype_v1.1.0.zip` and excludes Git metadata, virtual environments, caches, generated outputs, old ZIP files, editor folders and temporary files.
+The package excludes Git history, environments, caches, generated workbooks, temporary files and legacy input mirrors.
 
-Generated assessment evidence is packaged separately so source control remains clean.
+## Repository Layout
 
-## Implementation Notes
+```text
+Data/                         Authoritative project inputs
+scripts/                      Demo, metrics, validation and packaging tools
+timetable_scheduler/
+  data/                       Loaders and dataclasses
+  engine/                     Constraints, validation and diagnostics
+  generator/                  Fixed and flexible schedule generation
+  optimiser/                  Bounded local search
+  output/                     Template 2, reports and visual exports
+  ui/                         Desktop application
+  tests/                      Automated test suite
+```
 
-Workbook-role detection is structure-based. A workbook is accepted or rejected based on worksheets and headers, not filename alone.
+## Limitations
 
-The Engineering dataset is stored under `Data/`, including Engineering requirement workbooks, common-module data, venue data, timetable constraints, university-wide modules and the output workbook template.
+- The scheduler is heuristic and does not prove global mathematical optimality.
+- Quarantined records require corrected source data or stakeholder clarification.
+- Search failures may require additional search time, resource changes or manual review.
+- The prototype supports timetabling staff; it does not replace final human approval.
+- No exact staff time-saving percentage is claimed because no formal timing study was performed.
 
-The heuristic scheduler does not prove global mathematical optimality. It prioritises hard feasibility: scheduled assignments must have zero hard-constraint violations, while unresolved cases remain visible for staff review.
+## Project Evidence And AI Disclosure
 
-## AI Collaboration
+- [Final results](FINAL_RESULTS.md)
+- [Requirements traceability](FINAL_REQUIREMENTS_TRACEABILITY.md)
+- [Release checklist](RELEASE_CHECKLIST.md)
+- [AI usage log](AI_USAGE_LOG.md)
+- [AI assistance statement](AI_ASSISTANCE_STATEMENT.md)
 
-AI-assisted development is documented transparently in [AI_USAGE_LOG.md](AI_USAGE_LOG.md) and [AI_ASSISTANCE_STATEMENT.md](AI_ASSISTANCE_STATEMENT.md). Group 5 defined the problem, requirements, architecture, validation criteria and final decisions. ChatGPT and Codex supported implementation, debugging, automated testing, documentation refinement and code review.
+Group 5 defined the problem, requirements, architecture, validation criteria and final decisions. ChatGPT and OpenAI Codex supported implementation, debugging, testing, review and documentation under the team's direction. The final submission remains the responsibility of Group 5.

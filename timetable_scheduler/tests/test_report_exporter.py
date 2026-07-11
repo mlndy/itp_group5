@@ -58,6 +58,34 @@ def test_export_preflight_report_creates_workbook(tmp_path: Path) -> None:
     assert workbook["Preflight Issues"]["D2"].value == "Class size is not positive"
 
 
+def test_export_preflight_report_preserves_traceability_fields(tmp_path: Path) -> None:
+    """Entry-boundary reports should identify the source row and disposition."""
+    output = tmp_path / "preflight_report.xlsx"
+    issues = [
+        {
+            "severity": "error",
+            "entity_type": "course",
+            "entity_id": "ENG1001",
+            "issue": "Class size is not positive",
+            "recommendation": "Enter a class size greater than 0.",
+            "issue_code": "INVALID_CLASS_SIZE",
+            "disposition": "quarantine",
+            "source_file": "Requirements Template_ENG.xlsx",
+            "source_sheet": "Sheet1",
+            "source_row": "12",
+        }
+    ]
+
+    export_preflight_report(issues, output)
+
+    worksheet = load_workbook(output)["Preflight Issues"]
+    headers = [cell.value for cell in worksheet[1]]
+    assert headers[:5] == ["severity", "entity_type", "entity_id", "issue", "recommendation"]
+    assert worksheet.cell(2, headers.index("disposition") + 1).value == "quarantine"
+    assert worksheet.cell(2, headers.index("source_file") + 1).value == "Requirements Template_ENG.xlsx"
+    assert worksheet.cell(2, headers.index("source_row") + 1).value == "12"
+
+
 def test_export_run_summary_creates_expected_sheets(tmp_path: Path) -> None:
     """The run summary should include all stakeholder report sheets."""
     output = tmp_path / "run_summary.xlsx"

@@ -18,7 +18,7 @@ cd C:\Users\Admin\Documents\GitHub\itp_group5
 Expected result:
 
 ```text
-314 passed
+331 passed
 ```
 
 ## Engineering Demo Command
@@ -33,39 +33,40 @@ cd C:\Users\Admin\Documents\GitHub\itp_group5\timetable_scheduler
 ## Expected Engineering Result
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 96.72%
-Coverage of total recorded demand: 90.23%
+Coverage of schedulable demand: 97.35%
+Coverage of total recorded demand: 89.02%
 ```
 
-The main feasibility success metric is `0` scheduled hard-constraint violations. The primary scheduling-performance metric is `96.72%` coverage of schedulable demand.
+The main feasibility success metric is `0` scheduled hard-constraint violations. The primary scheduling-performance metric is `97.35%` coverage of schedulable demand.
 
-The `90.23%` total-recorded-demand figure includes quarantined input records. Those records are deliberately reported for staff review and are not hidden as scheduled classes.
+The `89.02%` total-recorded-demand figure includes quarantined input records. Those records are deliberately reported for staff review and are not hidden as scheduled classes.
 
 ## Template 2 Evidence
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-The saved submission-ready workbook is intentionally strict. This branch demonstrates safe scheduling and evidence reporting, and it is release-ready because `23` programme-years meet the full completeness gate.
+The saved submission-ready workbook is intentionally strict. This branch demonstrates safe scheduling and evidence reporting, and it is release-ready because `20` programme-years meet the full completeness gate.
 
 Open:
 
 - `timetable_scheduler/output_files/final_timetable_engineering_cluster.xlsx`
 - `timetable_scheduler/output_files/Template2_All_Valid_Scheduled_Rows.xlsx`
 - `timetable_scheduler/output_files/Template2_Submission_Ready.xlsx`
+- `timetable_scheduler/output_files/Template2_With_Visuals.xlsx`
 - `timetable_scheduler/generated/template2_submission_validation.xlsx`
 - `timetable_scheduler/generated/template2_programme_year_reconciliation.xlsx`
 - `timetable_scheduler/generated/template2_exclusion_audit.xlsx`
@@ -84,8 +85,8 @@ These are supplementary operational outputs:
 Expected visual evidence:
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
 Missing visual entries: 0
 Unexpected visual entries: 0

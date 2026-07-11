@@ -33,26 +33,26 @@ Preliminary project-plan roles should be read as initial workstream allocations,
 ## Current Completeness-Gate Evidence
 
 ```text
-Total teaching occurrences: 3562
-Schedulable occurrences: 3323
-Quarantined input occurrences: 239
-Scheduled occurrences: 3214
-Scheduler search failures: 109
+Total teaching occurrences: 3670
+Schedulable occurrences: 3356
+Quarantined input occurrences: 314
+Scheduled occurrences: 3267
+Scheduler search failures: 89
 Scheduled hard-constraint violations: 0
-Coverage of schedulable demand: 96.72%
-Coverage of total recorded demand: 90.23%
+Coverage of schedulable demand: 97.35%
+Coverage of total recorded demand: 89.02%
 ```
 
-The `90.23%` total-recorded-demand figure includes quarantined source records. The primary scheduling-performance measure is `96.72%` coverage of schedulable demand.
+The `89.02%` total-recorded-demand figure includes quarantined source records. The primary scheduling-performance measure is `97.35%` coverage of schedulable demand.
 
 Template 2 evidence:
 
 ```text
-Proposed timetable rows: 3006
-All-valid scheduled Template 2 rows: 2980
-Submission-ready Template 2 rows: 212
+Proposed timetable rows: 3065
+All-valid scheduled Template 2 rows: 3039
+Submission-ready Template 2 rows: 195
 Template 2 invalid rows: 0
-Qualifying submission-ready programme-years: 23
+Qualifying submission-ready programme-years: 20
 Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
@@ -60,12 +60,12 @@ Template 2 readiness: PASS
 Visual timetable evidence:
 
 ```text
-Programme visual sheets: 86
-Tutor visual sheets: 235
+Programme visual sheets: 98
+Tutor visual sheets: 239
 Room visual sheets: 48
-Programme visual entries: 680
-Tutor visual entries: 616
-Room visual entries: 535
+Programme visual entries: 750
+Tutor visual entries: 627
+Room visual entries: 544
 Missing visual entries: 0
 Unexpected visual entries: 0
 Invalid overlaps: 0
@@ -83,7 +83,7 @@ The team corrected or clarified several important project decisions:
 - Quarantined input demand and scheduler search failures must be reported separately.
 - The final UI should use plain-language terms such as **Consolidated Schedule** and **Proposed Timetable**.
 - Ambiguous remarks must remain non-blocking and visible for staff review.
-- Current completeness-gate metrics supersede earlier pre-fixed-session v1.0 metrics until release readiness passes.
+- Current completeness-gate metrics supersede earlier pre-fixed-session v1.0 metrics for release evidence.
 
 ## Limitations Of AI Assistance
 

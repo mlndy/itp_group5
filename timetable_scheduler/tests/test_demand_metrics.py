@@ -83,8 +83,8 @@ def test_partially_scheduled_course_counts_missing_weeks() -> None:
 def test_common_module_consolidated_demand_counted_once() -> None:
     """Common module demand should follow the existing shared-requirement design."""
     courses = [
-        make_course(module_code="ENG1001", prog_yr="ENG/YR 1", class_size=30, is_common_module=True),
-        make_course(module_code="ENG1001", prog_yr="DSC/YR 1", class_size=20, is_common_module=True, staff_ids=["S002"]),
+        make_course(module_code="UCM1001", prog_yr="ENG/YR 1", class_size=30, is_common_module=True),
+        make_course(module_code="UCM1001", prog_yr="DSC/YR 1", class_size=20, is_common_module=True, staff_ids=["S002"]),
     ]
     schedule = generate_schedule(courses, [Room("BIG", 100, "physical")], allow_weekly_fallback=False)
 
@@ -125,6 +125,27 @@ def test_candidate_limits_do_not_change_required_teaching_occurrences() -> None:
     assert full_metrics.is_consistent
 
 
+def test_fixed_holiday_day_is_removed_from_required_demand() -> None:
+    """A fixed Monday occurrence is not required when Monday is a public holiday."""
+    course = make_course(teaching_weeks=[8], remarks="Monday, 10am-12pm")
+
+    metrics = build_demand_metrics([course], [])
+
+    assert metrics.required_teaching_occurrences == 0
+    assert metrics.scheduled_teaching_occurrences == 0
+    assert metrics.unscheduled_teaching_occurrences == 0
+
+
+def test_public_holiday_week_remains_required_without_a_fixed_holiday_day() -> None:
+    """A flexible week-eight class can still use a non-holiday weekday."""
+    flexible = make_course(teaching_weeks=[8])
+    fixed_tuesday = make_course(module_code="ENG1002", teaching_weeks=[8], remarks="Tuesday, 10am-12pm")
+
+    metrics = build_demand_metrics([flexible, fixed_tuesday], [])
+
+    assert metrics.required_teaching_occurrences == 2
+
+
 def test_virtual_room_policy_does_not_change_required_teaching_occurrences(monkeypatch) -> None:
     """Virtual-room exclusivity is resource policy, not input teaching demand."""
     from generator import scheduler
@@ -163,5 +184,5 @@ def test_engineering_dataset_required_teaching_occurrences_remain_stable() -> No
     metrics = build_demand_metrics(courses, [], input_course_records=len(courses))
 
     assert metrics.input_course_records == 507
-    assert metrics.consolidated_course_requirements == 465
-    assert metrics.required_teaching_occurrences == 2777
+    assert metrics.consolidated_course_requirements == 485
+    assert metrics.required_teaching_occurrences == 2885

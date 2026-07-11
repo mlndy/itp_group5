@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 from data.models import Assignment, Course
-from generator.scheduler import prepare_courses_for_scheduling, schedulable_weeks
+from generator.scheduler import prepare_courses_for_scheduling, schedulable_course_weeks
 
 RequirementKey: TypeAlias = tuple[str, str, str, str, tuple[str, ...], tuple[int, ...], int]
 
@@ -70,7 +70,7 @@ def requirement_key(course: Course) -> RequirementKey:
         course.prog_yr.strip(),
         course.source_file.strip(),
         tuple(course.group_ids),
-        tuple(schedulable_weeks(course.teaching_weeks)),
+        tuple(schedulable_course_weeks(course)),
         course.duration_hrs,
     )
 
@@ -97,7 +97,7 @@ def build_requirement_demands(courses: list[Course], assignments: list[Assignmen
     rows: list[RequirementDemand] = []
     for course in consolidated_requirements(courses):
         key = requirement_key(course)
-        required = len(schedulable_weeks(course.teaching_weeks))
+        required = len(schedulable_course_weeks(course))
         scheduled = min(required, available_scheduled.get(key, 0))
         available_scheduled[key] = max(available_scheduled.get(key, 0) - scheduled, 0)
         rows.append(

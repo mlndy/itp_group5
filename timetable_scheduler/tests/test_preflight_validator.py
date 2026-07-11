@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from data.loader import CommonModuleRule
 from data.models import Course, Room
-from engine.preflight_validator import run_preflight_checks, validate_courses, validate_rooms
+from engine.preflight_validator import partition_preflight_courses, run_preflight_checks, validate_courses, validate_rooms
 
 
 def make_course(**overrides: object) -> Course:
@@ -51,3 +52,59 @@ def test_run_preflight_combines_course_and_room_checks() -> None:
 
     entity_types = {issue["entity_type"] for issue in issues}
     assert {"course", "room"} <= entity_types
+
+
+def test_invalid_course_is_quarantined_before_scheduling() -> None:
+    """Malformed course rows should be excluded while valid rows continue."""
+    valid_course = make_course(module_code="ENG2001")
+    invalid_course = make_course(module_code="ENG2002", class_size=0, source_file="input.xlsx", source_sheet="Module", source_row=8)
+
+    valid, quarantined, issues = partition_preflight_courses(
+        [valid_course, invalid_course],
+        [Room("R1", 100, "physical")],
+        [],
+    )
+
+    assert valid == [valid_course]
+    assert len(quarantined) == 1
+    assert quarantined[0].requirement_id == "input.xlsx:Module:8"
+    assert quarantined[0].issue_codes == ("INVALID_CLASS_SIZE",)
+    assert any(issue["disposition"] == "quarantine" for issue in issues)
+
+
+def test_room_shortage_is_reported_without_quarantining_valid_demand() -> None:
+    """A valid large class should remain demand even when no room can fit it."""
+    course = make_course(class_size=200)
+
+    valid, quarantined, issues = partition_preflight_courses(
+        [course],
+        [Room("R1", 100, "physical")],
+        [],
+    )
+
+    assert valid == [course]
+    assert quarantined == []
+    assert any(issue["disposition"] == "resource" for issue in issues)
+
+
+def test_multi_code_common_module_requires_authoritative_output_mapping() -> None:
+    """Different module codes must not be silently collapsed into one output code."""
+    rule = CommonModuleRule(
+        "shared-aliases",
+        ("ASE1011", "ESE1101", "SBE1101"),
+        1,
+        ("ASE", "ESE", "SBE"),
+        (),
+        False,
+    )
+    course = make_course(module_code="ASE1011", prog_yr="ASE/YR 1", is_common_module=True)
+
+    valid, quarantined, issues = partition_preflight_courses(
+        [course],
+        [Room("R1", 100, "physical")],
+        [rule],
+    )
+
+    assert valid == []
+    assert quarantined[0].issue_codes == ("COMMON_MULTI_CODE_MAPPING_REQUIRED",)
+    assert any("multiple module codes" in issue["issue"] for issue in issues)

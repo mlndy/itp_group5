@@ -27,6 +27,7 @@ from data.fixed_sessions import export_fixed_sessions_audit, load_fixed_sessions
 from data.loader import (
     ConsolidatedScheduleValidationError,
     LoaderReport,
+    load_common_module_rules,
     load_rooms_from_csv,
     load_common_modules,
     load_consolidated_schedule,
@@ -36,6 +37,7 @@ from engine.fixed_issue_analysis import export_fixed_issue_workbooks
 from engine.fixed_scope import filter_fixed_sessions_to_selected_scope
 from engine.guarded_generation import build_guarded_generation_state
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
+from engine.preflight_validator import partition_preflight_courses
 from generator.fixed_scheduler import create_fixed_assignments, validate_fixed_assignments
 from pipeline import PipelineCancelled, PipelineOptions, PipelineResult, run_timetable_pipeline
 
@@ -82,6 +84,12 @@ OUTPUT_ACTIONS: dict[str, OutputAction] = {
         label="Open Submission-Ready Timetable",
         description="Open the validated Template 2 upload workbook for complete schedules.",
         output_key="submission_ready_timetable",
+    ),
+    "template2_visuals": OutputAction(
+        label="Open Timetable With Visuals",
+        description="Open the official output together with linked programme calendar views.",
+        output_key="template2_visuals",
+        success_message="Opened the timetable workbook with programme visuals.",
     ),
     "timetable_views": OutputAction(
         label="View Timetable Views",
@@ -198,20 +206,26 @@ class TimetableUIController:
         """Validate bundled fixed-session data for UI readiness."""
         try:
             rooms = load_rooms_from_csv(DEFAULT_ROOM_FILE)
+            common_module_rules = load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
+            validated_courses, preflight_quarantines, _preflight_issues = partition_preflight_courses(
+                courses,
+                rooms,
+                common_module_rules,
+            )
             fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
             fixed_sessions, fixed_loader_report, _scope_rows = filter_fixed_sessions_to_selected_scope(
                 fixed_sessions,
                 fixed_loader_report,
-                courses,
+                validated_courses,
             )
             export_fixed_sessions_audit(fixed_loader_report, DEFAULT_FIXED_SESSIONS_AUDIT_FILE)
-            reconciliation_report = reconcile_fixed_sessions(fixed_sessions, courses, fixed_loader_report)
+            reconciliation_report = reconcile_fixed_sessions(fixed_sessions, validated_courses, fixed_loader_report)
             export_fixed_reconciliation_report(reconciliation_report, DEFAULT_FIXED_RECONCILIATION_FILE)
             fixed_assignments, mapping_issues = create_fixed_assignments(fixed_sessions, rooms)
             conflict_issues = validate_fixed_assignments(fixed_assignments)
             empty_report = LoaderReport()
             guarded_state = build_guarded_generation_state(
-                courses=courses,
+                courses=validated_courses,
                 rooms_loaded=len(rooms),
                 fixed_sessions=fixed_sessions,
                 fixed_loader_report=fixed_loader_report,
@@ -219,6 +233,10 @@ class TimetableUIController:
                 fixed_assignments=fixed_assignments,
                 fixed_assignment_issues=mapping_issues + conflict_issues,
             )
+            guarded_state.quarantined_requirements = [
+                *preflight_quarantines,
+                *guarded_state.quarantined_requirements,
+            ]
             readiness = build_input_readiness_result(
                 fixed_loader_report=fixed_loader_report,
                 reconciliation_report=reconciliation_report,
@@ -230,7 +248,7 @@ class TimetableUIController:
             export_input_readiness_report(readiness, DEFAULT_INPUT_READINESS_REPORT_FILE)
             export_fixed_issue_workbooks(
                 fixed_sessions=fixed_sessions,
-                courses=courses,
+                courses=validated_courses,
                 assignments=fixed_assignments,
                 rooms=rooms,
                 loader_report=fixed_loader_report,
@@ -277,13 +295,13 @@ class TimetableUIController:
         review_rows = result.assignments_needing_review or result.input_rows_needing_review or 0
         search_failures = result.scheduler_search_failures if result.scheduler_search_failures else result.selected_search_failures
         return {
-            "Coverage of schedulable teaching occurrences": f"{coverage:.2f}% of schedulable teaching occurrences",
-            "Scheduled teaching occurrences": f"{scheduled} teaching occurrences",
-            "Scheduling requirements needing review": f"{review_rows} scheduling requirements",
-            "Scheduler placement failures": f"{search_failures} teaching occurrences",
+            "Coverage of schedulable teaching occurrences": f"{coverage:.2f}%",
+            "Scheduled teaching occurrences": f"{scheduled:,}",
+            "Scheduling requirements needing review": f"{review_rows:,}",
+            "Scheduler placement failures": f"{search_failures:,}",
             "Hard conflicts": hard_conflicts,
-            "Visual timetable status": "Visual timetable files created"
-            if {"programme_visuals", "tutor_visuals", "room_visuals"} <= set(result.output_paths)
+            "Visual timetable status": "Created"
+            if {"programme_visuals", "tutor_visuals", "room_visuals", "template2_visuals"} <= set(result.output_paths)
             else "Not created",
         }
 

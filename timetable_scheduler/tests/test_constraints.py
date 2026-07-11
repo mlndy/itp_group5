@@ -232,6 +232,71 @@ def test_common_module_blocks_all_linked_groups() -> None:
     assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
 
 
+def test_common_module_uses_authoritative_shared_rows_without_duplicates() -> None:
+    """Central shared rows should replace matching programme-file duplicates."""
+    from data.loader import CommonModuleRule
+    from generator.scheduler import prepare_courses_for_scheduling
+
+    rule = CommonModuleRule(
+        rule_id="eng1001-y1",
+        module_codes=("ENG1001",),
+        year=1,
+        programmes=(),
+        excluded_programmes=("DSC", "EDE", "METS"),
+        all_programmes=True,
+    )
+    central = make_course(
+        module_code="ENG1001",
+        activity="Lecture",
+        prog_yr="EPE, MDME, RSE (L1)",
+        source_file="Requirements Template_ENG.xlsx",
+        is_common_module=True,
+    )
+    duplicate = make_course(
+        module_code="ENG1001",
+        activity="Lecture",
+        prog_yr="MDME / Year 1",
+        source_file="MDME_Year 1.xlsx",
+        is_common_module=True,
+    )
+    excluded = make_course(
+        module_code="ENG1001",
+        activity="Lecture",
+        prog_yr="DSC / Year 1",
+        source_file="2510_DSC.xlsx",
+        is_common_module=True,
+    )
+
+    prepared = prepare_courses_for_scheduling([central, duplicate, excluded], [rule])
+
+    assert len(prepared) == 2
+    central_result = next(course for course in prepared if course.source_file == "Requirements Template_ENG.xlsx")
+    assert central_result.group_ids == ["EPE/Y1", "MDME/Y1", "RSE/Y1"]
+    assert any(course.prog_yr == "DSC / Year 1" for course in prepared)
+    assert not any(course.source_file == "MDME_Year 1.xlsx" for course in prepared)
+
+
+def test_common_module_same_code_different_years_stays_separate() -> None:
+    """Separate year rules for one module must not collapse into one session."""
+    from data.loader import CommonModuleRule
+    from generator.scheduler import prepare_courses_for_scheduling
+
+    rules = [
+        CommonModuleRule("inf1003-y1", ("INF1003",), 1, ("DSC", "ICT"), (), False),
+        CommonModuleRule("inf1003-y2", ("INF1003",), 2, ("RSE", "ICT"), (), False),
+    ]
+    courses = [
+        make_course(module_code="INF1003", prog_yr="DSC / Year 1", class_size=40, is_common_module=True),
+        make_course(module_code="INF1003", prog_yr="RSE / Year 2", class_size=55, is_common_module=True),
+    ]
+
+    prepared = prepare_courses_for_scheduling(courses, rules)
+
+    assert len(prepared) == 2
+    assert sorted(course.class_size for course in prepared) == [40, 55]
+    assert {tuple(course.group_ids) for course in prepared} == {("DSC/Y1",), ("RSE/Y2",)}
+
+
 def test_exporter_puts_assigned_room_id_in_room1() -> None:
     """Template 2 Room1 column should contain the assigned room ID."""
     from output.exporter import assignment_to_row
@@ -264,6 +329,34 @@ def test_public_holiday_week_causes_hard_violation(monkeypatch) -> None:
     violations = check_hard_constraints(assignment, [])
 
     assert "Class scheduled during public holiday week" in violations
+
+
+def test_day_specific_public_holiday_blocks_only_the_holiday() -> None:
+    """Deepavali should block Monday of week 8 without blocking the whole week."""
+    holiday = Assignment(
+        course=make_course(teaching_weeks=[8]),
+        room=Room("R1", 100, "physical"),
+        timeslot=TimeSlot("Monday", "09:00", 8),
+    )
+    next_day = Assignment(
+        course=make_course(teaching_weeks=[8]),
+        room=Room("R1", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "09:00", 8),
+    )
+
+    assert any("Deepavali" in issue for issue in check_hard_constraints(holiday, []))
+    assert not any("public holiday" in issue.lower() for issue in check_hard_constraints(next_day, []))
+
+
+def test_generated_timeslots_exclude_day_specific_public_holiday() -> None:
+    """Candidate generation should skip the closed day while retaining week 8."""
+    from generator.scheduler import generate_timeslots
+
+    slots = generate_timeslots([8])
+
+    assert slots
+    assert not any(slot.week == 8 and slot.day == "Monday" for slot in slots)
+    assert any(slot.week == 8 and slot.day == "Tuesday" for slot in slots)
 
 
 def test_term_break_week_causes_hard_violation() -> None:

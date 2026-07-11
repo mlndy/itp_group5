@@ -24,40 +24,41 @@ After the run completes, show:
 3. `generated/template2_submission_validation.xlsx`
 4. `generated/timetable_visualisation_validation.xlsx`
 5. `output_files/Template2_Submission_Ready.xlsx`
-6. `output_files/Programme_Timetable_Visuals.xlsx`
-7. `output_files/Tutor_Timetable_Visuals.xlsx`
-8. `output_files/Room_Timetable_Visuals.xlsx`
+6. `output_files/Template2_With_Visuals.xlsx`
+7. `output_files/Programme_Timetable_Visuals.xlsx`
+8. `output_files/Tutor_Timetable_Visuals.xlsx`
+9. `output_files/Room_Timetable_Visuals.xlsx`
 
 ## Suggested Narration
 
 ```text
-The current run contains 3562 recorded teaching occurrences. Of these, 3323 are schedulable after input validation and 239 are quarantined for staff review. The scheduler places 3214 schedulable occurrences, leaving 109 search failures visible rather than forcing invalid allocations.
+The current run contains 3670 recorded teaching occurrences. Of these, 3356 are schedulable after input validation and 314 are quarantined for staff review. The scheduler places 3267 schedulable occurrences, leaving 89 search failures visible rather than forcing invalid allocations.
 ```
 
 ```text
-The main safety result is that scheduled hard-constraint violations remain zero. The scheduling-performance coverage is 3214 out of 3323 schedulable occurrences, or 96.72%.
+The main safety result is that scheduled hard-constraint violations remain zero. The scheduling-performance coverage is 3267 out of 3356 schedulable occurrences, or 97.35%.
 ```
 
 ```text
-The lower 90.23% total-recorded-demand figure includes quarantined source records. We report it for transparency, but it is not the algorithm success rate.
+The lower 89.02% total-recorded-demand figure includes quarantined source records. We report it for transparency, but it is not the algorithm success rate.
 ```
 
 ## Template 2 Segment
 
 Point out:
 
-- proposed timetable rows: `3006`;
-- all-valid scheduled Template 2 rows: `2817`;
-- submission-ready Template 2 rows: `212`;
+- proposed timetable rows: `3065`;
+- all-valid scheduled Template 2 rows: `3039`;
+- submission-ready Template 2 rows: `195`;
 - invalid Template 2 rows: `0`;
-- qualifying submission-ready programme-years: `23`;
+- qualifying submission-ready programme-years: `20`;
 - minimum required programme-year schedules: `20`;
 - Template 2 readiness: `PASS`.
 
 Suggested narration:
 
 ```text
-The submission-ready Template 2 workbook is stricter than the proposed timetable. The current completeness gate is release-ready because 23 programme-years qualify against the required 20; unresolved demand remains in exception reports instead of being hidden.
+The submission-ready Template 2 workbook is stricter than the proposed timetable. The current completeness gate is release-ready because 20 programme-years qualify against the required 20; unresolved demand remains in exception reports instead of being hidden.
 ```
 
 ## Visual Timetable Segment

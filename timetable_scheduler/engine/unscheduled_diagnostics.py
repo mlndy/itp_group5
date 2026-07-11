@@ -25,7 +25,7 @@ from generator.scheduler import (
     _candidate_precheck,
     build_schedule_index,
     get_candidate_rooms,
-    schedulable_weeks,
+    schedulable_course_weeks,
 )
 
 REASON_NO_COMPATIBLE_ROOM_TYPE = "no compatible room type"
@@ -176,11 +176,11 @@ def diagnose_unscheduled_assignment(
                     enable_remark_interpretation=enable_remark_interpretation,
                 )
             ),
-            schedulable_week_count=len(schedulable_weeks(assignment.course.teaching_weeks)),
+            schedulable_week_count=len(schedulable_course_weeks(assignment.course)),
             candidate_count=0,
         )
 
-    weeks = schedulable_weeks(assignment.course.teaching_weeks)
+    weeks = schedulable_course_weeks(assignment.course)
     if not weeks:
         return UnscheduledDiagnostic(
             module_code=assignment.course.module_code,
@@ -271,7 +271,7 @@ def _diagnostic_from_original_reasons(
                 enable_remark_interpretation=enable_remark_interpretation,
             )
         ),
-        schedulable_week_count=len(schedulable_weeks(assignment.course.teaching_weeks)),
+        schedulable_week_count=len(schedulable_course_weeks(assignment.course)),
         candidate_count=0,
     )
 

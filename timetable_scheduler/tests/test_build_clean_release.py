@@ -74,6 +74,7 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
     for path in [
         ".git/config",
         ".tmp/session/cache.txt",
+        "tmp/pdf/report.png",
         ".venv/Scripts/python.exe",
         "venv/bin/python",
         "env/bin/python",
@@ -82,6 +83,8 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
         "timetable_scheduler/__pycache__/main.pyc",
         "timetable_scheduler/generated/run_summary.xlsx",
         "timetable_scheduler/output_files/template2.xlsx",
+        "output/pdf/report.pdf",
+        "timetable_scheduler/input/legacy.xlsx",
         "dist/old.zip",
         "final_verification/final_release_metrics.json",
         ".vscode/settings.json",
@@ -108,9 +111,12 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
     assert "Data/Upload template_System (Template 2).xlsx" in names
     assert not any(name.startswith(".git/") for name in names)
     assert not any(name.startswith(".tmp/") for name in names)
+    assert not any(name.startswith("tmp/") for name in names)
     assert not any(".venv/" in name or name.startswith("venv/") or name.startswith("env/") for name in names)
     assert not any("__pycache__/" in name or ".pytest_cache/" in name for name in names)
     assert not any("generated/" in name or "output_files/" in name for name in names)
+    assert not any(name.startswith("output/") for name in names)
+    assert not any(name.startswith("timetable_scheduler/input/") for name in names)
     assert not any(name.startswith("dist/") for name in names)
     assert not any(name.startswith("final_verification/") for name in names)
     assert not any(name.startswith(".vscode/") or name.startswith(".idea/") for name in names)

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from config import BLOCKED_WEEKS, DEFAULT_COMMON_MODULE_FILE
+from data.loader import CommonModuleRule, load_common_module_rules
 from data.models import Course, Room
 from engine.constraint_checker import is_online_course
+from engine.guarded_generation import QuarantinedRequirement, source_ref
 from engine.remarks_interpreter import course_remark_requirements
 from engine.resource_audit import audit_resources, resource_audit_issues
 
@@ -16,15 +19,30 @@ def _issue(
     entity_id: str,
     issue: str,
     recommendation: str,
+    *,
+    issue_code: str = "",
+    disposition: str = "report",
+    course: Course | None = None,
 ) -> dict[str, str]:
     """Build one preflight issue row."""
-    return {
+    row = {
         "severity": severity,
         "entity_type": entity_type,
         "entity_id": entity_id,
         "issue": issue,
         "recommendation": recommendation,
+        "issue_code": issue_code,
+        "disposition": disposition,
     }
+    if course is not None:
+        row.update(
+            {
+                "source_file": course.source_file,
+                "source_sheet": course.source_sheet,
+                "source_row": str(course.source_row or ""),
+            }
+        )
+    return row
 
 
 def _course_id(course: Course) -> str:
@@ -52,49 +70,152 @@ def _has_suitable_physical_room(course: Course, rooms: list[Room]) -> bool:
     return any(room.room_type == "physical" and room.capacity >= course.class_size for room in rooms)
 
 
-def validate_courses(courses: list[Course], rooms: list[Room]) -> list[dict[str, str]]:
-    """Validate course fields and room availability before scheduling."""
+def _multi_code_common_rule(course: Course, rules: list[CommonModuleRule]) -> CommonModuleRule | None:
+    """Return an unsupported multi-code common rule affecting this course."""
+    module_code = course.module_code.strip().upper()
+    return next(
+        (
+            rule
+            for rule in rules
+            if module_code in rule.module_codes and len(rule.module_codes) > 1
+        ),
+        None,
+    )
+
+
+def validate_course(
+    course: Course,
+    rooms: list[Room],
+    common_module_rules: list[CommonModuleRule] | None = None,
+) -> list[dict[str, str]]:
+    """Validate one course and classify safe pre-scheduling treatment."""
     issues: list[dict[str, str]] = []
-    for course in courses:
-        entity_id = _course_id(course)
-        if not course.module_code.strip():
-            issues.append(_issue("error", "course", entity_id, "Missing module_code", "Enter a module code."))
-        if not course.activity.strip():
-            issues.append(_issue("error", "course", entity_id, "Missing activity", "Enter an activity or class type."))
-        if course.class_size <= 0:
-            issues.append(_issue("error", "course", entity_id, "Class size is not positive", "Enter a class size greater than 0."))
-        if course.duration_hrs <= 0:
-            issues.append(_issue("error", "course", entity_id, "Duration is not positive", "Enter a duration greater than 0."))
-        if not course.teaching_weeks:
-            issues.append(_issue("error", "course", entity_id, "Teaching weeks are empty", "Enter at least one teaching week."))
-        if not _is_valid_delivery_mode(course):
-            issues.append(_issue("warning", "course", entity_id, "Invalid delivery_mode", "Use a recognised online or face-to-face mode."))
-            continue
-        if is_online_course(course):
-            if not _has_virtual_room(rooms):
-                issues.append(_issue("error", "course", entity_id, "Online course has no virtual room", "Add a virtual room."))
-        elif course.class_size > 0 and not _has_suitable_physical_room(course, rooms):
+    entity_id = _course_id(course)
+    structural_checks = [
+        (not course.module_code.strip(), "MISSING_MODULE_CODE", "Missing module_code", "Enter a module code."),
+        (not course.activity.strip(), "MISSING_ACTIVITY", "Missing activity", "Enter an activity or class type."),
+        (course.class_size <= 0, "INVALID_CLASS_SIZE", "Class size is not positive", "Enter a class size greater than 0."),
+        (course.duration_hrs <= 0, "INVALID_DURATION", "Duration is not positive", "Enter a duration greater than 0."),
+        (not course.teaching_weeks, "MISSING_TEACHING_WEEKS", "Teaching weeks are empty", "Enter at least one teaching week."),
+        (not _is_valid_delivery_mode(course), "INVALID_DELIVERY_MODE", "Invalid delivery_mode", "Use a recognised online or face-to-face mode."),
+    ]
+    for failed, code, message, recommendation in structural_checks:
+        if failed:
+            issues.append(
+                _issue(
+                    "error", "course", entity_id, message, recommendation,
+                    issue_code=code, disposition="quarantine", course=course,
+                )
+            )
+
+    rules = common_module_rules if common_module_rules is not None else load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
+    multi_code_rule = _multi_code_common_rule(course, rules) if course.is_common_module else None
+    if multi_code_rule is not None:
+        issues.append(
+            _issue(
+                "error",
+                "course",
+                entity_id,
+                "Common module uses multiple module codes without an authoritative Template 2 shared-code mapping",
+                "Approve a shared module-code mapping before automatic scheduling.",
+                issue_code="COMMON_MULTI_CODE_MAPPING_REQUIRED",
+                disposition="quarantine",
+                course=course,
+            )
+        )
+
+    if _is_valid_delivery_mode(course):
+        if is_online_course(course) and not _has_virtual_room(rooms):
             issues.append(
                 _issue(
                     "error",
                     "course",
                     entity_id,
-                    "Face-to-face course has no physical room with enough capacity",
-                    "Add a larger physical room or reduce the class size.",
+                    "Online course has no virtual room",
+                    "Add a virtual room.",
+                    issue_code="NO_VIRTUAL_ROOM",
+                    disposition="resource",
+                    course=course,
                 )
             )
-        remark_requirements = course_remark_requirements(course)
-        if remark_requirements.needs_manual_review:
+        elif not is_online_course(course) and course.class_size > 0 and not _has_suitable_physical_room(course, rooms):
             issues.append(
                 _issue(
-                    "warning",
-                    "course",
-                    entity_id,
-                    "Remark requires manual review",
-                    remark_requirements.review_reason or "Review the free-text scheduling remark.",
+                    "error", "course", entity_id,
+                    "Face-to-face course has no physical room with enough capacity",
+                    "Add a larger physical room or retain the requirement as an unscheduled resource exception.",
+                    issue_code="NO_SUITABLE_PHYSICAL_ROOM", disposition="resource", course=course,
                 )
             )
+
+    remark_requirements = course_remark_requirements(course)
+    if remark_requirements.needs_manual_review:
+        issues.append(
+            _issue(
+                "warning", "course", entity_id, "Remark requires manual review",
+                remark_requirements.review_reason or "Review the free-text scheduling remark.",
+                issue_code="REMARK_MANUAL_REVIEW", disposition="warning", course=course,
+            )
+        )
     return issues
+
+
+def validate_courses(
+    courses: list[Course],
+    rooms: list[Room],
+    common_module_rules: list[CommonModuleRule] | None = None,
+) -> list[dict[str, str]]:
+    """Validate course fields and room availability before scheduling."""
+    rules = common_module_rules if common_module_rules is not None else load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
+    return [issue for course in courses for issue in validate_course(course, rooms, rules)]
+
+
+def _preflight_quarantine(course: Course, issues: list[dict[str, str]]) -> QuarantinedRequirement:
+    """Build one traceable quarantine from course-level input errors."""
+    reference = source_ref(course.source_file, course.source_sheet, course.source_row or "")
+    weeks = tuple(week for week in course.teaching_weeks if week not in BLOCKED_WEEKS)
+    return QuarantinedRequirement(
+        requirement_id=reference,
+        source_file=course.source_file,
+        source_sheet=course.source_sheet,
+        source_row=course.source_row or "",
+        programme_year=course.prog_yr,
+        module_code=course.module_code,
+        activity=course.activity,
+        teaching_weeks=tuple(course.teaching_weeks),
+        disposition_reason="; ".join(dict.fromkeys(issue["issue"] for issue in issues)),
+        issue_codes=tuple(dict.fromkeys(issue["issue_code"] for issue in issues if issue.get("issue_code"))),
+        affected_occurrences=len(weeks),
+        original_values={
+            "programme/year": course.prog_yr,
+            "module_code": course.module_code,
+            "activity": course.activity,
+            "class_size": course.class_size,
+            "delivery_mode": course.delivery_mode,
+            "teaching_weeks": list(course.teaching_weeks),
+        },
+    )
+
+
+def partition_preflight_courses(
+    courses: list[Course],
+    rooms: list[Room],
+    common_module_rules: list[CommonModuleRule] | None = None,
+) -> tuple[list[Course], list[QuarantinedRequirement], list[dict[str, str]]]:
+    """Separate valid courses from safely isolated input quarantines."""
+    rules = common_module_rules if common_module_rules is not None else load_common_module_rules(DEFAULT_COMMON_MODULE_FILE)
+    valid: list[Course] = []
+    quarantined: list[QuarantinedRequirement] = []
+    all_issues: list[dict[str, str]] = []
+    for course in courses:
+        issues = validate_course(course, rooms, rules)
+        all_issues.extend(issues)
+        quarantine_issues = [issue for issue in issues if issue.get("disposition") == "quarantine"]
+        if quarantine_issues:
+            quarantined.append(_preflight_quarantine(course, quarantine_issues))
+        else:
+            valid.append(course)
+    return valid, quarantined, all_issues
 
 
 def validate_rooms(rooms: list[Room]) -> list[dict[str, str]]:

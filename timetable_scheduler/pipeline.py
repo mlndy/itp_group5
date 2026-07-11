@@ -50,6 +50,7 @@ from config import (
 from data.loader import (
     LoaderReport,
     export_loader_report,
+    load_common_module_rules,
     load_consolidated_schedule_with_report,
     load_common_modules,
     load_courses_from_folder,
@@ -75,7 +76,7 @@ from engine.guarded_generation import (
     quarantined_requirement_courses,
 )
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
-from engine.preflight_validator import run_preflight_checks
+from engine.preflight_validator import partition_preflight_courses, run_preflight_checks
 from engine.remarks_interpreter import courses_with_effective_remark_durations, export_remarks_audit
 from engine.remarks_comparison import export_remarks_coverage_comparison
 from engine.resource_audit import audit_resources
@@ -276,6 +277,7 @@ def _run_paths(run_dir: Path) -> dict[str, Path]:
         "proposed_timetable": run_dir / "Proposed_Timetable.xlsx",
         "violations": run_dir / "violation_report.xlsx",
         "submission_ready_timetable": run_dir / "Template2_Submission_Ready.xlsx",
+        "template2_visuals": run_dir / "Template2_With_Visuals.xlsx",
         "template2_all_valid_timetable": run_dir / "Template2_All_Valid_Scheduled_Rows.xlsx",
         "template2_submission_validation": run_dir / "template2_submission_validation.xlsx",
         "template2_programme_year_reconciliation": run_dir / "template2_programme_year_reconciliation.xlsx",
@@ -395,6 +397,7 @@ def run_timetable_pipeline(
     input_mode = _input_mode(options)
 
     _emit(progress_callback, "Loading input")
+    common_module_rules = load_common_module_rules(options.common_module_path)
     common_modules = load_common_modules(options.common_module_path)
     courses, loader_report = _load_courses_from_path(
         _consolidated_schedule_path(options),
@@ -403,6 +406,8 @@ def run_timetable_pipeline(
         input_mode,
     )
     rooms = load_rooms_from_csv(_room_source_path(options))
+    validated_courses = courses
+    preflight_quarantines = []
     export_loader_report(loader_report, paths["loader_report"])
     _check_cancel(cancel_event)
 
@@ -411,6 +416,11 @@ def run_timetable_pipeline(
     else:
         _emit(progress_callback, "Running preflight checks")
         preflight_issues = run_preflight_checks(courses, rooms)
+        validated_courses, preflight_quarantines, _course_preflight_issues = partition_preflight_courses(
+            courses,
+            rooms,
+            common_module_rules,
+        )
         export_preflight_report(preflight_issues, paths["preflight_report"])
     _check_cancel(cancel_event)
 
@@ -418,8 +428,8 @@ def run_timetable_pipeline(
     fixed_assignments: list = []
     fixed_conflict_issues: list[dict[str, object]] = []
     guarded_state = None
-    schedule_courses = courses
-    demand_courses = courses
+    schedule_courses = validated_courses
+    demand_courses = validated_courses
     if options.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         _emit(progress_callback, "Checking fixed-session requirements")
         fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
@@ -427,15 +437,15 @@ def run_timetable_pipeline(
             fixed_sessions, fixed_loader_report, _fixed_scope_rows = filter_fixed_sessions_to_selected_scope(
                 fixed_sessions,
                 fixed_loader_report,
-                courses,
+                validated_courses,
             )
         export_fixed_sessions_audit(fixed_loader_report, paths["fixed_sessions_audit"])
-        reconciliation_report = reconcile_fixed_sessions(fixed_sessions, courses, fixed_loader_report)
+        reconciliation_report = reconcile_fixed_sessions(fixed_sessions, validated_courses, fixed_loader_report)
         export_fixed_reconciliation_report(reconciliation_report, paths["fixed_reconciliation"])
         fixed_assignments, fixed_mapping_issues = create_fixed_assignments(fixed_sessions, rooms)
         fixed_conflict_issues = validate_fixed_assignments(fixed_assignments)
         guarded_state = build_guarded_generation_state(
-            courses=courses,
+            courses=validated_courses,
             rooms_loaded=len(rooms),
             fixed_sessions=fixed_sessions,
             fixed_loader_report=fixed_loader_report,
@@ -443,6 +453,10 @@ def run_timetable_pipeline(
             fixed_assignments=fixed_assignments,
             fixed_assignment_issues=fixed_mapping_issues + fixed_conflict_issues,
         )
+        guarded_state.quarantined_requirements = [
+            *preflight_quarantines,
+            *guarded_state.quarantined_requirements,
+        ]
         readiness = build_input_readiness_result(
             fixed_loader_report=fixed_loader_report,
             reconciliation_report=reconciliation_report,
@@ -472,7 +486,7 @@ def run_timetable_pipeline(
         if not readiness.ready:
             raise ValueError(readiness.message)
         fixed_assignments = guarded_state.anchored_fixed_assignments
-        schedule_courses = adjusted_courses_after_exact_matches(courses, reconciliation_report)
+        schedule_courses = adjusted_courses_after_exact_matches(validated_courses, reconciliation_report)
         demand_courses = schedule_courses + _fixed_requirement_courses(fixed_assignments) + quarantined_requirement_courses(guarded_state.quarantined_requirements)
     _check_cancel(cancel_event)
 
@@ -481,14 +495,15 @@ def run_timetable_pipeline(
         schedule_courses,
         enabled=remarks_enabled,
     )
+    quarantined_requirements = (
+        guarded_state.quarantined_requirements
+        if guarded_state is not None
+        else preflight_quarantines
+    )
     demand_courses = [
         *schedule_courses,
         *_fixed_requirement_courses(fixed_assignments),
-        *(
-            quarantined_requirement_courses(guarded_state.quarantined_requirements)
-            if guarded_state is not None
-            else []
-        ),
+        *quarantined_requirement_courses(quarantined_requirements),
     ]
 
     _emit(progress_callback, "Generating timetable")
@@ -654,7 +669,7 @@ def run_timetable_pipeline(
         programme_rows = build_programme_completeness_rows(
             demand_courses,
             final_schedule,
-            guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements,
         )
         complete_programmes = complete_programme_set(programme_rows)
         export_all_valid_scheduled_schedule(
@@ -680,7 +695,7 @@ def run_timetable_pipeline(
             rooms,
             options.template2_output_template_path,
             all_valid_workbook_path=paths["template2_all_valid_timetable"],
-            quarantined_requirements=guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements=quarantined_requirements,
         )
         export_template2_validation_report(template2_validation, paths["template2_submission_validation"])
         export_template2_programme_year_reconciliation(template2_validation, paths["template2_programme_year_reconciliation"])
@@ -694,7 +709,7 @@ def run_timetable_pipeline(
             fixed_sessions,
             final_schedule,
             paths["fixed_session_integrity"],
-            guarded_state.quarantined_requirements if guarded_state is not None else [],
+            quarantined_requirements,
         )
         if guarded_state is not None:
             programme_rows = build_programme_completeness_rows(
@@ -763,6 +778,8 @@ def run_timetable_pipeline(
             tutor_path=paths["tutor_visuals"],
             room_path=paths["room_visuals"],
             validation_path=paths["visualisation_validation"],
+            template2_source_path=paths["submission_ready_timetable"],
+            template2_visual_path=paths["template2_visuals"],
         )
     except Exception as exc:  # pragma: no cover - keeps official timetable outputs intact
         export_visualisation_failure_report(paths["visualisation_validation"], exc)
@@ -771,6 +788,7 @@ def run_timetable_pipeline(
             "programme_visuals": paths["programme_visuals"],
             "tutor_visuals": paths["tutor_visuals"],
             "room_visuals": paths["room_visuals"],
+            "template2_visuals": paths["template2_visuals"],
             "visualisation_validation": paths["visualisation_validation"],
         }
     )
@@ -794,11 +812,7 @@ def run_timetable_pipeline(
     demand = build_demand_metrics(demand_courses, final_schedule, input_course_records=len(courses))
     resource_audit = audit_resources(demand_courses, rooms, final_schedule, room_source_path=_room_source_path(options))
     validation_passed = _outputs_validate({key: Path(value) for key, value in output_paths.items()})
-    selected_quarantined = (
-        sum(item.affected_occurrences for item in guarded_state.quarantined_requirements)
-        if guarded_state is not None
-        else 0
-    )
+    selected_quarantined = sum(item.affected_occurrences for item in quarantined_requirements)
     selected_schedulable = max(demand.required_teaching_occurrences - selected_quarantined, 0)
     selected_search_failures = max(
         demand.required_teaching_occurrences - demand.scheduled_teaching_occurrences - selected_quarantined,

@@ -24,6 +24,7 @@ from config import (
     DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE,
     DEFAULT_TEMPLATE2_SUBMISSION_FILE,
     DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE,
+    DEFAULT_TEMPLATE2_VISUAL_FILE,
     DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
     DEFAULT_TUTOR_VISUALS_FILE,
     OUTPUT_DIR,
@@ -36,14 +37,14 @@ DEFAULT_TIMETABLE_FILE = OUTPUT_DIR / LEGACY_TIMETABLE_FILENAME
 RUNS_DIR = OUTPUT_DIR / "runs"
 
 EXPECTED_MIN_TESTS = 314
-EXPECTED_TOTAL_TEACHING_OCCURRENCES = 3562
-EXPECTED_SCHEDULABLE_OCCURRENCES = 3323
-EXPECTED_QUARANTINED_OCCURRENCES = 239
-EXPECTED_SCHEDULED_OCCURRENCES = 3214
-EXPECTED_SEARCH_FAILURE_OCCURRENCES = 109
+EXPECTED_TOTAL_TEACHING_OCCURRENCES = 3670
+EXPECTED_SCHEDULABLE_OCCURRENCES = 3356
+EXPECTED_QUARANTINED_OCCURRENCES = 314
+EXPECTED_SCHEDULED_OCCURRENCES = 3267
+EXPECTED_SEARCH_FAILURE_OCCURRENCES = 89
 EXPECTED_SCHEDULED_HARD_VIOLATIONS = 0
-EXPECTED_TEMPLATE2_SUBMISSION_ROWS = 212
-EXPECTED_ALL_VALID_TEMPLATE2_ROWS = 2980
+EXPECTED_TEMPLATE2_SUBMISSION_ROWS = 195
+EXPECTED_ALL_VALID_TEMPLATE2_ROWS = 3039
 MIN_SUBMISSION_READY_PROGRAMME_YEARS = 20
 EXPECTED_FIXED_SOURCE_ROWS = 250
 EXPECTED_FIXED_SOURCE_OCCURRENCES = 834
@@ -184,6 +185,7 @@ RUN_DIR_FILE_MAP = {
     "guarded_report": "guarded_generation_report.xlsx",
     "template2_validation": "template2_submission_validation.xlsx",
     "template2_submission": "Template2_Submission_Ready.xlsx",
+    "template2_visuals": "Template2_With_Visuals.xlsx",
     "template2_reconciliation": "template2_programme_year_reconciliation.xlsx",
     "visual_validation": "timetable_visualisation_validation.xlsx",
     "fixed_integrity": "fixed_session_integrity_validation.xlsx",
@@ -221,6 +223,7 @@ class ReleaseEvidencePaths:
     guarded_report: Path = DEFAULT_GUARDED_GENERATION_REPORT_FILE
     template2_validation: Path = DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE
     template2_submission: Path = DEFAULT_TEMPLATE2_SUBMISSION_FILE
+    template2_visuals: Path = DEFAULT_TEMPLATE2_VISUAL_FILE
     template2_reconciliation: Path = DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE
     visual_validation: Path = DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE
     fixed_integrity: Path = DEFAULT_FIXED_SESSION_INTEGRITY_FILE
@@ -292,6 +295,7 @@ def _paths_from_run_dir(run_dir: Path, test_root: Path = BASE_DIR / "tests") -> 
         guarded_report=run_dir / RUN_DIR_FILE_MAP["guarded_report"],
         template2_validation=run_dir / RUN_DIR_FILE_MAP["template2_validation"],
         template2_submission=run_dir / RUN_DIR_FILE_MAP["template2_submission"],
+        template2_visuals=run_dir / RUN_DIR_FILE_MAP["template2_visuals"],
         template2_reconciliation=run_dir / RUN_DIR_FILE_MAP["template2_reconciliation"],
         visual_validation=run_dir / RUN_DIR_FILE_MAP["visual_validation"],
         fixed_integrity=run_dir / RUN_DIR_FILE_MAP["fixed_integrity"],
@@ -655,6 +659,46 @@ def _check_saved_template2_submission(
             )
 
 
+def _check_template2_visual_companion(
+    workbook: Workbook,
+    submission_workbook: Workbook | None,
+    failures: list[str],
+) -> None:
+    """Check the visual companion preserves official data and adds programme views."""
+    if workbook.sheetnames[:OFFICIAL_TEMPLATE2_SHEET_COUNT] != OFFICIAL_TEMPLATE2_SHEETS:
+        failures.append("Template2_With_Visuals.xlsx does not preserve the 16 official worksheets first and in order")
+    required_visual_sheets = {"VIS_Index", "VIS_Legend", "VIS_Data"}
+    missing = required_visual_sheets - set(workbook.sheetnames)
+    if missing:
+        failures.append(f"Template2_With_Visuals.xlsx is missing visual sheets: {', '.join(sorted(missing))}")
+    programme_visuals = [
+        name
+        for name in workbook.sheetnames[OFFICIAL_TEMPLATE2_SHEET_COUNT:]
+        if name.startswith("VIS_") and name not in required_visual_sheets
+    ]
+    if len(programme_visuals) < MIN_SUBMISSION_READY_PROGRAMME_YEARS:
+        failures.append(
+            f"Template2_With_Visuals.xlsx has {len(programme_visuals)} programme visual sheets, "
+            f"expected at least {MIN_SUBMISSION_READY_PROGRAMME_YEARS}"
+        )
+    if "Timetable" not in workbook.sheetnames:
+        failures.append("Template2_With_Visuals.xlsx is missing the official Timetable sheet")
+        return
+    headers = [cell.value for cell in workbook["Timetable"][1]]
+    if headers != OFFICIAL_TIMETABLE_COLUMNS:
+        failures.append("Template2_With_Visuals.xlsx changed the official Timetable columns")
+    row_count, programme_years = _saved_template2_row_metrics(workbook)
+    if row_count != EXPECTED_TEMPLATE2_SUBMISSION_ROWS:
+        failures.append(
+            f"Template2_With_Visuals.xlsx has {row_count} populated Timetable rows, "
+            f"expected {EXPECTED_TEMPLATE2_SUBMISSION_ROWS}"
+        )
+    if submission_workbook is not None and "Timetable" in submission_workbook.sheetnames:
+        official_rows, official_programmes = _saved_template2_row_metrics(submission_workbook)
+        if (row_count, programme_years) != (official_rows, official_programmes):
+            failures.append("Template2_With_Visuals.xlsx Timetable data does not match the submission-ready workbook")
+
+
 def _check_template2_reconciliation(workbook: Workbook, validation_workbook: Workbook | None, failures: list[str]) -> None:
     """Check programme-year reconciliation workbook exists and agrees with readiness summary."""
     _check_required_sheets(
@@ -787,6 +831,7 @@ def validate_release(
     programme_visuals_path: Path = DEFAULT_PROGRAMME_VISUALS_FILE,
     tutor_visuals_path: Path = DEFAULT_TUTOR_VISUALS_FILE,
     room_visuals_path: Path = DEFAULT_ROOM_VISUALS_FILE,
+    template2_visuals_path: Path = DEFAULT_TEMPLATE2_VISUAL_FILE,
     test_root: Path = BASE_DIR / "tests",
 ) -> ReleaseValidationResult:
     """Validate existing release artefacts and return the result."""
@@ -799,6 +844,7 @@ def validate_release(
     guarded_report = _load_workbook(guarded_report_path, failures)
     template2_validation = _load_workbook(template2_validation_path, failures)
     template2_submission = _load_workbook(template2_submission_path, failures)
+    template2_visuals = _load_workbook(template2_visuals_path, failures)
     template2_reconciliation = _load_workbook(template2_reconciliation_path, failures)
     visual_validation = _load_workbook(visual_validation_path, failures)
     fixed_integrity = _load_workbook(fixed_integrity_path, failures)
@@ -830,6 +876,9 @@ def validate_release(
 
     if template2_submission is not None:
         _check_saved_template2_submission(template2_submission, template2_validation, template2_reconciliation, failures)
+
+    if template2_visuals is not None:
+        _check_template2_visual_companion(template2_visuals, template2_submission, failures)
 
     if template2_reconciliation is not None:
         _check_template2_reconciliation(template2_reconciliation, template2_validation, failures)
@@ -875,6 +924,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--guarded-report", type=Path, default=None)
     parser.add_argument("--template2-validation", type=Path, default=None)
     parser.add_argument("--template2-submission", type=Path, default=None)
+    parser.add_argument("--template2-visuals", type=Path, default=None)
     parser.add_argument(
         "--template2-reconciliation",
         type=Path,
@@ -899,6 +949,7 @@ def _explicit_paths_from_args(args: argparse.Namespace) -> ReleaseEvidencePaths 
         "guarded_report": args.guarded_report,
         "template2_validation": args.template2_validation,
         "template2_submission": args.template2_submission,
+        "template2_visuals": args.template2_visuals,
         "template2_reconciliation": args.template2_reconciliation,
         "visual_validation": args.visual_validation,
         "fixed_integrity": args.fixed_session_integrity,
@@ -916,6 +967,7 @@ def _explicit_paths_from_args(args: argparse.Namespace) -> ReleaseEvidencePaths 
         guarded_report=values["guarded_report"] or DEFAULT_GUARDED_GENERATION_REPORT_FILE,
         template2_validation=values["template2_validation"] or DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE,
         template2_submission=values["template2_submission"] or DEFAULT_TEMPLATE2_SUBMISSION_FILE,
+        template2_visuals=values["template2_visuals"] or DEFAULT_TEMPLATE2_VISUAL_FILE,
         template2_reconciliation=values["template2_reconciliation"] or DEFAULT_TEMPLATE2_PROGRAMME_YEAR_RECONCILIATION_FILE,
         visual_validation=values["visual_validation"] or DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
         fixed_integrity=values["fixed_integrity"] or DEFAULT_FIXED_SESSION_INTEGRITY_FILE,
@@ -981,6 +1033,7 @@ def main(argv: list[str] | None = None) -> int:
         paths.programme_visuals,
         paths.tutor_visuals,
         paths.room_visuals,
+        paths.template2_visuals,
         paths.test_root,
     )
     if result.passed:
