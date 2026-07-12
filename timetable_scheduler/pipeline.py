@@ -96,6 +96,7 @@ from main import (
 )
 from optimiser.local_search import optimise_schedule_with_stats
 from output.fixed_session_integrity import export_fixed_session_integrity_report
+from output.exception_resolution import evaluate_upload_approval, export_exception_resolution_workbook
 from output.report_exporter import export_preflight_report, export_run_manifest, export_run_summary, export_stakeholder_views
 from output.submission_validator import (
     export_all_valid_scheduled_schedule,
@@ -176,6 +177,9 @@ class PipelineResult:
     scheduled_teaching_occurrences: int = 0
     quarantined_teaching_occurrences: int = 0
     scheduler_search_failures: int = 0
+    strict_upload_status: str = "NOT_EVALUATED"
+    full_scope_upload_status: str = "NOT_EVALUATED"
+    open_resolution_items: int = 0
 
 
 class PipelineCancelled(RuntimeError):
@@ -287,6 +291,7 @@ def _run_paths(run_dir: Path) -> dict[str, Path]:
         "tutor_visuals": run_dir / "Tutor_Timetable_Visuals.xlsx",
         "room_visuals": run_dir / "Room_Timetable_Visuals.xlsx",
         "visualisation_validation": run_dir / "timetable_visualisation_validation.xlsx",
+        "exception_resolution": run_dir / "exception_resolution_and_upload_approval.xlsx",
         "run_manifest": run_dir / "run_manifest.xlsx",
     }
 
@@ -325,6 +330,7 @@ def _outputs_validate(output_paths: dict[str, Path]) -> bool:
         "tutor_visuals",
         "room_visuals",
         "visualisation_validation",
+        "exception_resolution",
     ]
     return all(
         _workbook_reopens(output_paths[key])
@@ -665,6 +671,11 @@ def run_timetable_pipeline(
     output_paths["proposed_timetable"] = paths["proposed_timetable"]
     output_paths["timetable"] = paths["proposed_timetable"]
     programme_rows: list[dict[str, object]] = []
+    template2_validation = None
+    submission_ready_programmes: set[str] = set()
+    strict_upload_status = "NOT_EVALUATED"
+    full_scope_upload_status = "NOT_EVALUATED"
+    open_resolution_items = 0
     if options.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         programme_rows = build_programme_completeness_rows(
             demand_courses,
@@ -697,6 +708,11 @@ def run_timetable_pipeline(
             all_valid_workbook_path=paths["template2_all_valid_timetable"],
             quarantined_requirements=quarantined_requirements,
         )
+        submission_ready_programmes = {
+            str(row.get("Canonical programme-year"))
+            for row in template2_validation.programme_rows
+            if row.get("Submission-Ready Status") == "PASS" and row.get("Canonical programme-year")
+        }
         export_template2_validation_report(template2_validation, paths["template2_submission_validation"])
         export_template2_programme_year_reconciliation(template2_validation, paths["template2_programme_year_reconciliation"])
         export_template2_exclusion_audit(
@@ -716,11 +732,7 @@ def run_timetable_pipeline(
                 demand_courses,
                 final_schedule,
                 guarded_state.quarantined_requirements,
-                submission_ready_programmes={
-                    str(row.get("Canonical programme-year"))
-                    for row in template2_validation.programme_rows
-                    if row.get("Submission-Ready Status") == "PASS" and row.get("Canonical programme-year")
-                },
+                submission_ready_programmes=submission_ready_programmes,
             )
             export_guarded_generation_report(
                 output_path=paths["guarded_generation_report"],
@@ -740,6 +752,40 @@ def run_timetable_pipeline(
         output_paths["template2_exclusion_audit"] = paths["template2_exclusion_audit"]
         output_paths["fixed_session_integrity"] = paths["fixed_session_integrity"]
         output_paths["guarded_generation_report"] = paths["guarded_generation_report"]
+        approval_demand = build_demand_metrics(
+            demand_courses,
+            final_schedule,
+            input_course_records=len(courses),
+        )
+        approval_search_failures = max(
+            approval_demand.required_teaching_occurrences
+            - approval_demand.scheduled_teaching_occurrences
+            - sum(int(getattr(item, "affected_occurrences", 0) or 0) for item in quarantined_requirements),
+            0,
+        )
+        upload_approval = evaluate_upload_approval(
+            final_schedule,
+            quarantined_requirements,
+            programme_rows,
+            template2_ready=template2_validation.ready,
+            qualifying_programme_years=int(
+                template2_validation.summary.get("qualifying submission-ready programme-years", 0) or 0
+            ),
+            required_programme_years=int(
+                template2_validation.summary.get("required minimum programme-year schedules", 20) or 20
+            ),
+            submission_ready_programmes=submission_ready_programmes,
+            search_failure_occurrences=approval_search_failures,
+        )
+        export_exception_resolution_workbook(
+            upload_approval,
+            paths["exception_resolution"],
+            run_id=run_id,
+        )
+        strict_upload_status = upload_approval.strict_status
+        full_scope_upload_status = upload_approval.full_scope_status
+        open_resolution_items = upload_approval.open_items
+        output_paths["exception_resolution"] = paths["exception_resolution"]
     output_paths.update(
         {
             "loader_report": paths["loader_report"],
@@ -869,4 +915,7 @@ def run_timetable_pipeline(
         scheduled_teaching_occurrences=demand.scheduled_teaching_occurrences,
         quarantined_teaching_occurrences=selected_quarantined,
         scheduler_search_failures=selected_search_failures,
+        strict_upload_status=strict_upload_status,
+        full_scope_upload_status=full_scope_upload_status,
+        open_resolution_items=open_resolution_items,
     )

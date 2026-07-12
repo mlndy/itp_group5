@@ -20,7 +20,7 @@ final_verification/
 .idea/
 .tmp/
 tmp/
-output/
+/output/
 .DS_Store
 Thumbs.db
 ~$*.xlsx

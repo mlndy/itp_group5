@@ -231,6 +231,8 @@ class TimetableSchedulerApp:
             ("Scheduling requirements needing review", "Needs review"),
             ("Scheduler placement failures", "Placement failures"),
             ("Hard conflicts", "Hard conflicts"),
+            ("Validated upload approval", "Validated upload"),
+            ("Full Engineering upload approval", "Full Engineering upload"),
             ("Visual timetable status", "Visual outputs"),
         ]
         for col in range(3):
@@ -263,7 +265,7 @@ class TimetableSchedulerApp:
         self._build_output_tab(
             notebook,
             "Review",
-            ["scheduling_summary", "unscheduled_review", "special_requests", "input_issues"],
+            ["resolution_workflow", "scheduling_summary", "unscheduled_review", "special_requests", "input_issues"],
         )
 
         ttk.Button(frame, text="Start another run", command=self._reset).grid(row=6, column=0, sticky="e", pady=(14, 0))

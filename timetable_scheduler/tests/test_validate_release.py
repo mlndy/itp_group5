@@ -317,6 +317,54 @@ def _create_run_manifest(path: Path, validation_status: str = "PASS", template_s
     workbook.save(path)
 
 
+def _create_exception_resolution(
+    path: Path,
+    *,
+    search_failures: int = validate_release.EXPECTED_SEARCH_FAILURE_OCCURRENCES,
+) -> None:
+    """Create a minimal controlled resolution and upload-gate workbook."""
+    workbook = Workbook()
+    _add_metric_sheet(
+        workbook,
+        "Overview",
+        [
+            ("Strict Template 2 upload approval", "BLOCKED"),
+            ("Full Engineering upload approval", "BLOCKED"),
+            ("Open resolution items", 1),
+            ("Open items in saved submission scope", 1),
+            ("Authoritative scheduler search-failure occurrences", search_failures),
+            ("Operating rule", "Correct authoritative source data and rerun; never bypass validation."),
+        ],
+    )
+    instructions = workbook.create_sheet("Instructions")
+    instructions.append(["Step", "Action"])
+    instructions.append([1, "Correct the source and rerun."])
+    queue = workbook.create_sheet("Resolution Queue")
+    queue.append(
+        [
+            "Issue ID",
+            "Source Workbook",
+            "Source Row",
+            "Original Requirement or Reason",
+            "Resolution Status",
+            "Proposed Source Correction",
+            "Approved By",
+            "Verified Run ID",
+            "Verification Result",
+        ]
+    )
+    queue.append(["EX-1", "requirements.xlsx", 2, "Clarify remark", "OPEN", "", "", "", "PENDING_RERUN"])
+    approval = workbook.create_sheet("Upload Approval")
+    approval.append(["Scope", "Check", "Status", "Actual", "Required", "Explanation"])
+    approval.append(["Strict Template 2", "Scheduled hard-constraint safety", "PASS", 0, 0, ""])
+    approval.append(["Strict Template 2", "Template 2 workbook validation", "PASS", "PASS", "PASS", ""])
+    approval.append(["Full Engineering", "Scheduled hard-constraint safety", "PASS", 0, 0, ""])
+    approval.append(["Full Engineering", "Quarantined occurrences", "BLOCKED", 314, 0, ""])
+    approval.append(["Full Engineering", "Scheduler search failures", "BLOCKED", search_failures, 0, ""])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(path)
+
+
 def _create_release_workbooks(
     tmp_path: Path,
     *,
@@ -338,6 +386,7 @@ def _create_release_workbooks(
         "programme_visuals": tmp_path / "Programme_Timetable_Visuals.xlsx",
         "tutor_visuals": tmp_path / "Tutor_Timetable_Visuals.xlsx",
         "room_visuals": tmp_path / "Room_Timetable_Visuals.xlsx",
+        "exception_resolution": tmp_path / "exception_resolution_and_upload_approval.xlsx",
     }
     _create_run_summary(paths["run_summary"])
     _create_timetable(paths["timetable"])
@@ -360,6 +409,7 @@ def _create_release_workbooks(
     _create_workbook(paths["programme_visuals"])
     _create_workbook(paths["tutor_visuals"])
     _create_workbook(paths["room_visuals"])
+    _create_exception_resolution(paths["exception_resolution"])
     return paths
 
 
@@ -380,6 +430,7 @@ def _validate(paths: dict[str, Path], *, test_root: Path | None = None) -> valid
         paths["tutor_visuals"],
         paths["room_visuals"],
         paths["template2_visuals"],
+        paths["exception_resolution"],
         test_root or Path(__file__).resolve().parent,
     )
 
@@ -502,6 +553,15 @@ def test_explicit_run_dir_cli_resolution_prints_timetable_filename(tmp_path: Pat
     assert exit_code == 0
     assert f"Resolved timetable filename: {validate_release.CURRENT_TIMETABLE_FILENAME}" in captured.out
     assert "FINAL RELEASE VALIDATION: PASS" in captured.out
+
+
+def test_current_outputs_mode_rejects_mixed_evidence_selection(tmp_path: Path, capsys) -> None:
+    """Current-output validation must not silently mix with a selected run folder."""
+    exit_code = validate_release.main(["--current-outputs", "--run-dir", str(tmp_path)])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "cannot be combined" in captured.out
 
 
 def test_saved_template2_programmes_must_match_reconciliation(tmp_path: Path) -> None:
@@ -641,6 +701,17 @@ def test_manifest_template_validation_failure_produces_fail(tmp_path: Path) -> N
 
     assert not result.passed
     assert any("Template Validation" in failure for failure in result.failures)
+
+
+def test_resolution_gate_search_metric_must_match_guarded_evidence(tmp_path: Path) -> None:
+    """Upload approval must use authoritative occurrence counts rather than queue-row estimates."""
+    paths = _create_release_workbooks(tmp_path)
+    _create_exception_resolution(paths["exception_resolution"], search_failures=121)
+
+    result = _validate(paths)
+
+    assert not result.passed
+    assert any("search-failure" in failure for failure in result.failures)
 
 
 def test_importing_validate_release_does_not_execute_validation(capsys) -> None:

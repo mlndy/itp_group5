@@ -26,6 +26,7 @@ DEFAULT_UNSCHEDULED_DIAGNOSTICS_FILE = GENERATED_DIR / "unscheduled_diagnostics.
 DEFAULT_PREFLIGHT_REPORT_FILE = GENERATED_DIR / "preflight_report.xlsx"
 DEFAULT_RUN_SUMMARY_FILE = GENERATED_DIR / "run_summary.xlsx"
 DEFAULT_STAKEHOLDER_VIEWS_FILE = GENERATED_DIR / "stakeholder_views.xlsx"
+DEFAULT_EXCEPTION_RESOLUTION_FILE = GENERATED_DIR / "exception_resolution_and_upload_approval.xlsx"
 DEFAULT_RUN_MANIFEST_FILE = GENERATED_DIR / "run_manifest.xlsx"
 DEFAULT_REMARKS_AUDIT_FILE = GENERATED_DIR / "remarks_audit.xlsx"
 DEFAULT_REMARKS_COMPARISON_FILE = GENERATED_DIR / "remarks_coverage_comparison.xlsx"

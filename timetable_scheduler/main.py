@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 from time import perf_counter
 
@@ -10,6 +11,7 @@ from config import (
     DEFAULT_COMMON_MODULE_FILE,
     DEFAULT_COURSE_FILE,
     DEFAULT_ENGINEERING_FOLDER,
+    DEFAULT_EXCEPTION_RESOLUTION_FILE,
     DEFAULT_FIXED_RECONCILIATION_FILE,
     DEFAULT_FIXED_CONFLICT_TRIAGE_FILE,
     DEFAULT_FIXED_RESOLUTION_AUDIT_FILE,
@@ -86,6 +88,7 @@ from generator.fixed_scheduler import create_fixed_assignments, validate_fixed_a
 from optimiser.local_search import optimise_schedule, optimise_schedule_with_stats
 from output.exporter import export_schedule, export_violations
 from output.fixed_session_integrity import export_fixed_session_integrity_report
+from output.exception_resolution import evaluate_upload_approval, export_exception_resolution_workbook
 from output.report_exporter import export_preflight_report, export_run_manifest, export_run_summary, export_stakeholder_views
 from output.submission_validator import (
     export_all_valid_scheduled_schedule,
@@ -824,16 +827,17 @@ def main() -> None:
         print(f"Saved: {DEFAULT_TEMPLATE2_EXCLUSION_AUDIT_FILE}")
         print(f"Saved: {DEFAULT_FIXED_SESSION_INTEGRITY_FILE}")
         print(f"Template 2 submission readiness: {'PASS' if template2_validation.ready else 'FAIL'}")
+        submission_ready_programmes = {
+            str(row.get("Canonical programme-year"))
+            for row in template2_validation.programme_rows
+            if row.get("Submission-Ready Status") == "PASS" and row.get("Canonical programme-year")
+        }
         if guarded_state is not None:
             programme_completeness_rows = build_programme_completeness_rows(
                 demand_courses,
                 final_schedule,
                 guarded_state.quarantined_requirements,
-                submission_ready_programmes={
-                    str(row.get("Canonical programme-year"))
-                    for row in template2_validation.programme_rows
-                    if row.get("Submission-Ready Status") == "PASS" and row.get("Canonical programme-year")
-                },
+                submission_ready_programmes=submission_ready_programmes,
             )
             export_guarded_generation_report(
                 output_path=DEFAULT_GUARDED_GENERATION_REPORT_FILE,
@@ -847,6 +851,39 @@ def main() -> None:
                 template2_summary=template2_validation.summary,
             )
             print(f"Saved: {DEFAULT_GUARDED_GENERATION_REPORT_FILE}")
+        approval_demand = build_demand_metrics(
+            demand_courses,
+            final_schedule,
+            input_course_records=len(courses),
+        )
+        approval_search_failures = max(
+            approval_demand.required_teaching_occurrences
+            - approval_demand.scheduled_teaching_occurrences
+            - sum(int(getattr(item, "affected_occurrences", 0) or 0) for item in quarantined_requirements),
+            0,
+        )
+        upload_approval = evaluate_upload_approval(
+            final_schedule,
+            quarantined_requirements,
+            programme_completeness_rows,
+            template2_ready=template2_validation.ready,
+            qualifying_programme_years=int(
+                template2_validation.summary.get("qualifying submission-ready programme-years", 0) or 0
+            ),
+            required_programme_years=int(
+                template2_validation.summary.get("required minimum programme-year schedules", 20) or 20
+            ),
+            submission_ready_programmes=submission_ready_programmes,
+            search_failure_occurrences=approval_search_failures,
+        )
+        export_exception_resolution_workbook(
+            upload_approval,
+            DEFAULT_EXCEPTION_RESOLUTION_FILE,
+            run_id=f"cli-{datetime.now():%Y%m%d_%H%M%S}",
+        )
+        print(f"Saved: {DEFAULT_EXCEPTION_RESOLUTION_FILE}")
+        print(f"Validated upload approval: {upload_approval.strict_status}")
+        print(f"Full Engineering upload approval: {upload_approval.full_scope_status}")
         output_paths["submission_ready_timetable"] = DEFAULT_TEMPLATE2_SUBMISSION_FILE
         output_paths["template2_all_valid_timetable"] = DEFAULT_TEMPLATE2_ALL_VALID_FILE
         output_paths["template2_submission_validation"] = DEFAULT_TEMPLATE2_SUBMISSION_VALIDATION_FILE
@@ -854,6 +891,7 @@ def main() -> None:
         output_paths["template2_exclusion_audit"] = DEFAULT_TEMPLATE2_EXCLUSION_AUDIT_FILE
         output_paths["fixed_session_integrity"] = DEFAULT_FIXED_SESSION_INTEGRITY_FILE
         output_paths["guarded_generation_report"] = DEFAULT_GUARDED_GENERATION_REPORT_FILE
+        output_paths["exception_resolution"] = DEFAULT_EXCEPTION_RESOLUTION_FILE
     output_paths.update(
         {
             "loader_report": DEFAULT_LOADER_REPORT_FILE,

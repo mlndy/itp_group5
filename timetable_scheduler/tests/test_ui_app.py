@@ -29,6 +29,8 @@ def test_ui_source_hides_room_selector_and_scheduling_options() -> None:
     assert "Scheduling Options" not in source
     assert "Includes DSC" not in source
     assert "Consolidated Template 1" not in source
+    assert "resolution_workflow" in source
+    assert "Validated upload" in source
 
 
 def test_progress_stage_mapping_returns_bounded_values() -> None:

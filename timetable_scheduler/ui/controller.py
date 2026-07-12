@@ -131,6 +131,12 @@ OUTPUT_ACTIONS: dict[str, OutputAction] = {
         description="Review coverage, validation checks and scheduling findings.",
         output_key="run_summary",
     ),
+    "resolution_workflow": OutputAction(
+        label="Resolve Exceptions & Check Upload",
+        description="Assign unresolved items, record approved corrections and review the upload gate.",
+        output_key="exception_resolution",
+        success_message="Opened the resolution queue and upload-approval checks.",
+    ),
     "input_issues": OutputAction(
         label="Review Input Issues",
         description="Open the input readiness report.",
@@ -292,7 +298,7 @@ class TimetableUIController:
         hard_conflicts = str(result.scheduled_hard_violations)
         coverage = result.selected_schedulable_coverage_percent or result.coverage_percent
         scheduled = result.scheduled_teaching_occurrences or result.selected_scheduled_occurrences or result.scheduled_occurrences
-        review_rows = result.assignments_needing_review or result.input_rows_needing_review or 0
+        review_rows = result.open_resolution_items or result.assignments_needing_review or result.input_rows_needing_review or 0
         search_failures = result.scheduler_search_failures if result.scheduler_search_failures else result.selected_search_failures
         return {
             "Coverage of schedulable teaching occurrences": f"{coverage:.2f}%",
@@ -300,6 +306,8 @@ class TimetableUIController:
             "Scheduling requirements needing review": f"{review_rows:,}",
             "Scheduler placement failures": f"{search_failures:,}",
             "Hard conflicts": hard_conflicts,
+            "Validated upload approval": result.strict_upload_status,
+            "Full Engineering upload approval": result.full_scope_upload_status,
             "Visual timetable status": "Created"
             if {"programme_visuals", "tutor_visuals", "room_visuals", "template2_visuals"} <= set(result.output_paths)
             else "Not created",

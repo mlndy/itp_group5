@@ -14,6 +14,7 @@ from openpyxl.workbook.workbook import Workbook
 
 from config import (
     BASE_DIR,
+    DEFAULT_EXCEPTION_RESOLUTION_FILE,
     DEFAULT_FIXED_SESSION_INTEGRITY_FILE,
     DEFAULT_GUARDED_GENERATION_REPORT_FILE,
     DEFAULT_PROGRAMME_VISUALS_FILE,
@@ -161,6 +162,7 @@ REQUIRED_TEMPLATE2_RECONCILIATION_SHEETS = [
     "Incomplete Programme-Years",
     "Saved Workbook Verification",
 ]
+REQUIRED_EXCEPTION_RESOLUTION_SHEETS = ["Overview", "Instructions", "Resolution Queue", "Upload Approval"]
 REQUIRED_TIMETABLE_COLUMNS = [
     "Module",
     "Class Type",
@@ -192,6 +194,7 @@ RUN_DIR_FILE_MAP = {
     "programme_visuals": "Programme_Timetable_Visuals.xlsx",
     "tutor_visuals": "Tutor_Timetable_Visuals.xlsx",
     "room_visuals": "Room_Timetable_Visuals.xlsx",
+    "exception_resolution": "exception_resolution_and_upload_approval.xlsx",
 }
 TIMETABLE_CANDIDATE_FILENAMES = (CURRENT_TIMETABLE_FILENAME, LEGACY_TIMETABLE_FILENAME)
 REQUIRED_STAKEHOLDER_SHEETS = ["Programme Timetable", "Tutor Timetable", "Room Timetable", "Exception Queue"]
@@ -230,6 +233,7 @@ class ReleaseEvidencePaths:
     programme_visuals: Path = DEFAULT_PROGRAMME_VISUALS_FILE
     tutor_visuals: Path = DEFAULT_TUTOR_VISUALS_FILE
     room_visuals: Path = DEFAULT_ROOM_VISUALS_FILE
+    exception_resolution: Path = DEFAULT_EXCEPTION_RESOLUTION_FILE
     test_root: Path = BASE_DIR / "tests"
     evidence_location: Path | None = None
     run_id: str = "current-output-paths"
@@ -302,6 +306,7 @@ def _paths_from_run_dir(run_dir: Path, test_root: Path = BASE_DIR / "tests") -> 
         programme_visuals=run_dir / RUN_DIR_FILE_MAP["programme_visuals"],
         tutor_visuals=run_dir / RUN_DIR_FILE_MAP["tutor_visuals"],
         room_visuals=run_dir / RUN_DIR_FILE_MAP["room_visuals"],
+        exception_resolution=run_dir / RUN_DIR_FILE_MAP["exception_resolution"],
         test_root=test_root,
         evidence_location=run_dir,
         run_id=run_dir.name,
@@ -801,6 +806,61 @@ def _check_stakeholder_views(workbook: Workbook, failures: list[str]) -> None:
                 failures.append(f"Exception Queue missing required column: {column}")
 
 
+def _check_exception_resolution(workbook: Workbook, failures: list[str]) -> None:
+    """Check the resolution queue and upload gate preserve current evidence."""
+    _check_required_sheets(
+        workbook,
+        REQUIRED_EXCEPTION_RESOLUTION_SHEETS,
+        "exception_resolution_and_upload_approval.xlsx",
+        failures,
+    )
+    if not all(sheet in workbook.sheetnames for sheet in REQUIRED_EXCEPTION_RESOLUTION_SHEETS):
+        return
+    overview = _sheet_dict(workbook, "Overview")
+    if overview.get("Strict Template 2 upload approval") not in {"PASS", "BLOCKED"}:
+        failures.append("Exception resolution strict upload status is missing or invalid")
+    if overview.get("Full Engineering upload approval") != "BLOCKED":
+        failures.append("Full Engineering upload approval should remain BLOCKED while unresolved demand exists")
+    if overview.get("Authoritative scheduler search-failure occurrences") != EXPECTED_SEARCH_FAILURE_OCCURRENCES:
+        failures.append(
+            "Exception resolution search-failure occurrences do not match guarded-generation evidence"
+        )
+    operating_rule = str(overview.get("Operating rule") or "").casefold()
+    if "authoritative source" not in operating_rule or "rerun" not in operating_rule:
+        failures.append("Exception resolution operating rule does not require source correction and rerun")
+
+    queue_headers = [cell.value for cell in workbook["Resolution Queue"][1]]
+    for column in [
+        "Issue ID",
+        "Source Workbook",
+        "Source Row",
+        "Original Requirement or Reason",
+        "Resolution Status",
+        "Proposed Source Correction",
+        "Approved By",
+        "Verified Run ID",
+        "Verification Result",
+    ]:
+        if column not in queue_headers:
+            failures.append(f"Resolution Queue missing required column: {column}")
+
+    approval_rows = _rows_as_dicts(workbook, "Upload Approval")
+    checks = {(row.get("Scope"), row.get("Check")): row for row in approval_rows}
+    required_checks = {
+        ("Strict Template 2", "Scheduled hard-constraint safety"): "PASS",
+        ("Strict Template 2", "Template 2 workbook validation"): "PASS",
+        ("Full Engineering", "Scheduled hard-constraint safety"): "PASS",
+        ("Full Engineering", "Quarantined occurrences"): "BLOCKED",
+        ("Full Engineering", "Scheduler search failures"): "BLOCKED",
+    }
+    for key, expected_status in required_checks.items():
+        if checks.get(key, {}).get("Status") != expected_status:
+            failures.append(f"Upload Approval check {key[1]} for {key[0]} is not {expected_status}")
+    search_row = checks.get(("Full Engineering", "Scheduler search failures"), {})
+    if search_row.get("Actual") != EXPECTED_SEARCH_FAILURE_OCCURRENCES:
+        failures.append("Upload Approval search-failure check does not use the authoritative occurrence count")
+
+
 def _check_run_manifest(workbook: Workbook, failures: list[str]) -> None:
     """Check run manifest contains acceptance validation evidence."""
     _check_required_sheets(workbook, REQUIRED_MANIFEST_SHEETS, "run_manifest.xlsx", failures)
@@ -832,6 +892,7 @@ def validate_release(
     tutor_visuals_path: Path = DEFAULT_TUTOR_VISUALS_FILE,
     room_visuals_path: Path = DEFAULT_ROOM_VISUALS_FILE,
     template2_visuals_path: Path = DEFAULT_TEMPLATE2_VISUAL_FILE,
+    exception_resolution_path: Path = DEFAULT_EXCEPTION_RESOLUTION_FILE,
     test_root: Path = BASE_DIR / "tests",
 ) -> ReleaseValidationResult:
     """Validate existing release artefacts and return the result."""
@@ -851,6 +912,7 @@ def validate_release(
     _load_workbook(programme_visuals_path, failures)
     _load_workbook(tutor_visuals_path, failures)
     _load_workbook(room_visuals_path, failures)
+    exception_resolution = _load_workbook(exception_resolution_path, failures)
 
     if run_summary is not None:
         _check_required_sheets(run_summary, REQUIRED_RUN_SUMMARY_SHEETS, "run_summary.xlsx", failures)
@@ -909,6 +971,8 @@ def validate_release(
         _check_stakeholder_views(stakeholder_views, failures)
     if run_manifest is not None:
         _check_run_manifest(run_manifest, failures)
+    if exception_resolution is not None:
+        _check_exception_resolution(exception_resolution, failures)
 
     return ReleaseValidationResult(passed=not failures, failures=failures)
 
@@ -917,6 +981,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse release-validator command-line arguments."""
     parser = argparse.ArgumentParser(description="Validate generated final-release Excel artefacts")
     parser.add_argument("--run-dir", type=Path, default=None)
+    parser.add_argument("--current-outputs", action="store_true", help="Validate the current generated/ and output_files/ evidence")
     parser.add_argument("--run-summary", type=Path, default=None)
     parser.add_argument("--timetable", type=Path, default=None)
     parser.add_argument("--stakeholder-views", type=Path, default=None)
@@ -935,6 +1000,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--programme-visuals", type=Path, default=None)
     parser.add_argument("--tutor-visuals", type=Path, default=None)
     parser.add_argument("--room-visuals", type=Path, default=None)
+    parser.add_argument("--exception-resolution", type=Path, default=None)
     parser.add_argument("--test-root", type=Path, default=BASE_DIR / "tests")
     return parser.parse_args(argv)
 
@@ -956,6 +1022,7 @@ def _explicit_paths_from_args(args: argparse.Namespace) -> ReleaseEvidencePaths 
         "programme_visuals": args.programme_visuals,
         "tutor_visuals": args.tutor_visuals,
         "room_visuals": args.room_visuals,
+        "exception_resolution": args.exception_resolution,
     }
     if not any(value is not None for value in values.values()):
         return None
@@ -974,6 +1041,7 @@ def _explicit_paths_from_args(args: argparse.Namespace) -> ReleaseEvidencePaths 
         programme_visuals=values["programme_visuals"] or DEFAULT_PROGRAMME_VISUALS_FILE,
         tutor_visuals=values["tutor_visuals"] or DEFAULT_TUTOR_VISUALS_FILE,
         room_visuals=values["room_visuals"] or DEFAULT_ROOM_VISUALS_FILE,
+        exception_resolution=values["exception_resolution"] or DEFAULT_EXCEPTION_RESOLUTION_FILE,
         test_root=args.test_root,
         evidence_location=None,
         run_id="explicit-paths",
@@ -1008,11 +1076,27 @@ def main(argv: list[str] | None = None) -> int:
     """Run release validation and print a short result."""
     args = parse_args(argv)
     try:
-        resolution = resolve_evidence_paths(
-            run_dir=args.run_dir,
-            test_root=args.test_root,
-            explicit_paths=_explicit_paths_from_args(args),
-        )
+        explicit_paths = _explicit_paths_from_args(args)
+        if args.current_outputs:
+            if args.run_dir is not None or explicit_paths is not None:
+                raise ValueError("--current-outputs cannot be combined with --run-dir or individual evidence paths")
+            paths = ReleaseEvidencePaths(
+                test_root=args.test_root,
+                evidence_location=BASE_DIR,
+                run_id="current-output-paths",
+            )
+            resolution = EvidenceResolution(
+                paths,
+                "Resolved run ID: current-output-paths\n"
+                f"Resolved evidence location: {BASE_DIR}\n"
+                f"Resolved timetable filename: {paths.timetable.name}",
+            )
+        else:
+            resolution = resolve_evidence_paths(
+                run_dir=args.run_dir,
+                test_root=args.test_root,
+                explicit_paths=explicit_paths,
+            )
     except (FileNotFoundError, ValueError) as exc:
         print(f"FINAL RELEASE VALIDATION: FAIL")
         print(f"- {exc}")
@@ -1020,21 +1104,22 @@ def main(argv: list[str] | None = None) -> int:
     paths = resolution.paths
     print(resolution.message)
     result = validate_release(
-        paths.run_summary,
-        paths.timetable,
-        paths.stakeholder_views,
-        paths.run_manifest,
-        paths.guarded_report,
-        paths.template2_validation,
-        paths.template2_submission,
-        paths.template2_reconciliation,
-        paths.visual_validation,
-        paths.fixed_integrity,
-        paths.programme_visuals,
-        paths.tutor_visuals,
-        paths.room_visuals,
-        paths.template2_visuals,
-        paths.test_root,
+        run_summary_path=paths.run_summary,
+        timetable_path=paths.timetable,
+        stakeholder_views_path=paths.stakeholder_views,
+        run_manifest_path=paths.run_manifest,
+        guarded_report_path=paths.guarded_report,
+        template2_validation_path=paths.template2_validation,
+        template2_submission_path=paths.template2_submission,
+        template2_reconciliation_path=paths.template2_reconciliation,
+        visual_validation_path=paths.visual_validation,
+        fixed_integrity_path=paths.fixed_integrity,
+        programme_visuals_path=paths.programme_visuals,
+        tutor_visuals_path=paths.tutor_visuals,
+        room_visuals_path=paths.room_visuals,
+        template2_visuals_path=paths.template2_visuals,
+        exception_resolution_path=paths.exception_resolution,
+        test_root=paths.test_root,
     )
     if result.passed:
         for line in _release_metric_lines(paths):

@@ -47,6 +47,7 @@ def make_result(tmp_path: Path) -> PipelineResult:
         "proposed_template2": "Template2.xlsx",
         "stakeholder_views": "stakeholder_views.xlsx",
         "run_summary": "run_summary.xlsx",
+        "exception_resolution": "exception_resolution_and_upload_approval.xlsx",
         "programme_visuals": "Programme_Timetable_Visuals.xlsx",
         "tutor_visuals": "Tutor_Timetable_Visuals.xlsx",
         "room_visuals": "Room_Timetable_Visuals.xlsx",
@@ -84,6 +85,9 @@ def make_result(tmp_path: Path) -> PipelineResult:
         scheduled_teaching_occurrences=93,
         quarantined_teaching_occurrences=0,
         scheduler_search_failures=0,
+        strict_upload_status="BLOCKED",
+        full_scope_upload_status="BLOCKED",
+        open_resolution_items=2,
     )
 
 
@@ -319,6 +323,8 @@ def test_pipeline_result_maps_to_simple_display_values(tmp_path: Path) -> None:
     assert values["Scheduling requirements needing review"] == "2"
     assert values["Scheduler placement failures"] == "0"
     assert values["Hard conflicts"] == "0"
+    assert values["Validated upload approval"] == "BLOCKED"
+    assert values["Full Engineering upload approval"] == "BLOCKED"
     assert values["Visual timetable status"] == "Created"
     assert "DSC inclusion" not in values
 
@@ -337,6 +343,7 @@ def test_friendly_output_keys_map_to_expected_files(tmp_path: Path) -> None:
     assert actions["tutor_visuals"].label == "Open Tutor Timetables"
     assert actions["room_visuals"].label == "Open Room Timetables"
     assert actions["special_requests"].label == "Review Special Requests"
+    assert actions["resolution_workflow"].output_key == "exception_resolution"
     status = controller.open_output(result, "unscheduled_review")
 
     assert status.valid
