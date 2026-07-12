@@ -204,6 +204,33 @@ def test_consolidated_schedule_supports_header_row_one_and_inherited_values(tmp_
     assert courses[1].staff_ids == ["S003", "S004", "S005"]
 
 
+def test_consolidated_schedule_preserves_optional_source_provenance(tmp_path: Path) -> None:
+    """Compiled Template 1 rows should retain their original workbook evidence."""
+    path = tmp_path / "compiled.xlsx"
+    _write_requirement_workbook(
+        path,
+        [
+            "Prog/Yr",
+            "Class Size",
+            "Module Code",
+            "Activity",
+            "Delivery Mode",
+            "Teaching Weeks",
+            "Source Workbook",
+            "Source Sheet",
+            "Source Row",
+        ],
+        [["METS/2024", 42, "MET2001", "Lecture", "f2f", "1,2", "METS_Year 2.xlsx", "Module", 18]],
+    )
+
+    courses = load_consolidated_schedule(path)
+
+    assert len(courses) == 1
+    assert courses[0].source_file == "METS_Year 2.xlsx"
+    assert courses[0].source_sheet == "Module"
+    assert courses[0].source_row == 18
+
+
 def test_template2_output_workbook_is_rejected_as_consolidated_input(tmp_path: Path) -> None:
     """Proposed-timetable output headers should be rejected as Template 1 input."""
     path = tmp_path / "looks_like_input.xlsx"

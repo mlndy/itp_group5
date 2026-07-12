@@ -10,6 +10,7 @@ from typing import Callable
 
 from config import (
     DEFAULT_COMMON_MODULE_FILE,
+    DEFAULT_ENGINEERING_FOLDER,
     DEFAULT_FIXED_CONFLICT_TRIAGE_FILE,
     DEFAULT_FIXED_RECONCILIATION_FILE,
     DEFAULT_FIXED_RESOLUTION_AUDIT_FILE,
@@ -34,7 +35,7 @@ from data.loader import (
 )
 from engine.fixed_reconciliation import export_fixed_reconciliation_report, reconcile_fixed_sessions
 from engine.fixed_issue_analysis import export_fixed_issue_workbooks
-from engine.fixed_scope import filter_fixed_sessions_to_selected_scope
+from engine.fixed_scope import courses_cover_full_engineering_scope, filter_fixed_sessions_to_selected_scope
 from engine.guarded_generation import build_guarded_generation_state
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
 from engine.preflight_validator import partition_preflight_courses
@@ -229,11 +230,16 @@ class TimetableUIController:
                 common_module_rules,
             )
             fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
-            fixed_sessions, fixed_loader_report, _scope_rows = filter_fixed_sessions_to_selected_scope(
-                fixed_sessions,
-                fixed_loader_report,
-                validated_courses,
-            )
+            if not courses_cover_full_engineering_scope(
+                courses,
+                DEFAULT_ENGINEERING_FOLDER,
+                DEFAULT_FIXED_SESSION_FILE,
+            ):
+                fixed_sessions, fixed_loader_report, _scope_rows = filter_fixed_sessions_to_selected_scope(
+                    fixed_sessions,
+                    fixed_loader_report,
+                    validated_courses,
+                )
             export_fixed_sessions_audit(fixed_loader_report, DEFAULT_FIXED_SESSIONS_AUDIT_FILE)
             reconciliation_report = reconcile_fixed_sessions(fixed_sessions, validated_courses, fixed_loader_report)
             export_fixed_reconciliation_report(reconciliation_report, DEFAULT_FIXED_RECONCILIATION_FILE)

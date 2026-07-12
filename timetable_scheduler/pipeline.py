@@ -66,7 +66,7 @@ from engine.fixed_reconciliation import (
     export_fixed_reconciliation_report,
     reconcile_fixed_sessions,
 )
-from engine.fixed_scope import filter_fixed_sessions_to_selected_scope
+from engine.fixed_scope import courses_cover_full_engineering_scope, filter_fixed_sessions_to_selected_scope
 from engine.fixed_issue_analysis import export_fixed_issue_workbooks
 from engine.guarded_generation import (
     build_guarded_generation_state,
@@ -442,7 +442,11 @@ def run_timetable_pipeline(
     if options.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         _emit(progress_callback, "Checking fixed-session requirements")
         fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
-        if input_mode != "default_engineering_dataset":
+        if input_mode != "default_engineering_dataset" and not courses_cover_full_engineering_scope(
+            courses,
+            DEFAULT_ENGINEERING_FOLDER,
+            DEFAULT_FIXED_SESSION_FILE,
+        ):
             fixed_sessions, fixed_loader_report, _fixed_scope_rows = filter_fixed_sessions_to_selected_scope(
                 fixed_sessions,
                 fixed_loader_report,

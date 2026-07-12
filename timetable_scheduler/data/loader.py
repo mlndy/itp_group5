@@ -40,6 +40,9 @@ COMMON_COLUMNS = {
     "staff_name_3": ["Staff 3", "Staff3"],
     "staff_name_4": ["Staff 4", "Staff4"],
     "remarks": ["Remarks", "Remark"],
+    "source_file": ["Source Workbook", "Source File"],
+    "source_sheet": ["Source Sheet", "Original Sheet"],
+    "source_row": ["Source Row", "Original Row"],
 }
 
 KNOWN_PROGRAMME_CODES: set[str] = {
@@ -592,6 +595,9 @@ def load_courses_from_requirements(
     mode_col = _get_column(df, COMMON_COLUMNS["delivery_mode"])
     weeks_col = _get_column(df, COMMON_COLUMNS["teaching_weeks"])
     remarks_col = _get_column(df, COMMON_COLUMNS["remarks"])
+    source_file_col = _get_column(df, COMMON_COLUMNS["source_file"])
+    source_sheet_col = _get_column(df, COMMON_COLUMNS["source_sheet"])
+    source_row_col = _get_column(df, COMMON_COLUMNS["source_row"])
 
     # The required-column check above guarantees these are present.
     assert prog_col is not None
@@ -624,7 +630,13 @@ def load_courses_from_requirements(
         staff_ids = _collect_staff_ids(row, df)
         staff_names = _collect_staff_names(row, df)
         remarks = _clean_text(row.get(remarks_col)) if remarks_col else ""
-        source_row = header_row + int(row_index) + 2
+        workbook_row = header_row + int(row_index) + 2
+        source_file = _clean_text(row.get(source_file_col)) if source_file_col else path.name
+        source_sheet = _clean_text(row.get(source_sheet_col)) if source_sheet_col else resolved_sheet
+        source_row = _clean_int(row.get(source_row_col), default=workbook_row) if source_row_col else workbook_row
+        source_file = source_file or path.name
+        source_sheet = source_sheet or resolved_sheet
+        source_row = source_row if source_row > 0 else workbook_row
 
         courses.append(
             Course(
@@ -640,9 +652,9 @@ def load_courses_from_requirements(
                 is_common_module=module_code in common_modules,
                 staff_names=staff_names,
                 remarks=remarks,
-                source_file=path.name,
+                source_file=source_file,
                 group_ids=[prog_yr],
-                source_sheet=resolved_sheet,
+                source_sheet=source_sheet,
                 source_row=source_row,
                 remark_requirements=interpret_remarks(remarks),
             )
