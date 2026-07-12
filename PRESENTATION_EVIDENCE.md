@@ -38,7 +38,23 @@ Key framing:
 - The proposed timetable contains valid scheduled rows for review.
 - The submission-ready workbook is stricter and excludes incomplete or unresolved programme-years.
 - Unresolved demand remains visible in reports rather than being hidden in Template 2.
-- The current completeness gate is release-ready because `20` qualifying programme-years meets the required `20`.
+- The saved workbook meets the assessed structural minimum because `20` qualifying programme-years meets the required `20`.
+- Operational upload approval remains a separate decision and is blocked while critical special requests in the saved scope remain open.
+
+## Resolution And Upload-Control Slide
+
+Show `exception_resolution_and_upload_approval.xlsx` and explain:
+
+- `Resolution Queue` combines quarantines, search failures and unclear remarks with source-row traceability.
+- Staff record ownership, approved corrections and rerun evidence without editing generated timetable rows.
+- `Upload Approval` separates the strict saved-output gate from the full Engineering-cluster gate.
+- Hard constraints cannot be waived by an approval status.
+
+Use this line:
+
+```text
+Template 2 format readiness tells us the workbook is structurally valid; the operational gate tells staff whether unresolved evidence still blocks internal-system handoff.
+```
 
 ## Visual Timetable Workbooks
 

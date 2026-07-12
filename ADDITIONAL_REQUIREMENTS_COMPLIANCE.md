@@ -71,7 +71,7 @@ Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-Invalid, incomplete or unresolved rows do not appear in the submission-ready Template 2 workbook. They remain in exception and validation reports. The current branch passes the release gate because the strict qualifying count is at least the required `20`.
+Invalid, incomplete or unresolved rows do not appear in the submission-ready Template 2 workbook. They remain in exception and validation reports. The strict qualifying count meets the required `20`, while operational upload approval remains separately blocked until critical special requests in the saved scope are confirmed.
 
 ## 4. Process Improvement
 
@@ -84,6 +84,7 @@ Evidence:
 - Run summary and stakeholder review workbooks are implemented in `timetable_scheduler/output/report_exporter.py`.
 - Explainable remarks interpretation is implemented in `timetable_scheduler/engine/remarks_interpreter.py`.
 - Visual programme, tutor and room timetables are implemented in `timetable_scheduler/output/timetable_visualizer.py`.
+- Controlled exception resolution and upload approval are implemented in `timetable_scheduler/output/exception_resolution.py` and exposed through the desktop review tab.
 - Release validation is implemented in `timetable_scheduler/validate_release.py` with a repository-root wrapper at `validate_release.py`.
 
 Current completeness-gate visual evidence:
@@ -102,3 +103,5 @@ Visual export status: PASS
 ```
 
 Operationally, the prototype reduces repetitive placement, checking, formatting and reporting work while preserving human control over exceptions and final approval.
+
+The new resolution workbook does not rewrite the timetable. It records ownership and approved corrections, requires staff to update the authoritative source, and recalculates upload approval only from a fresh hard-safe run.

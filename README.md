@@ -4,7 +4,7 @@ A local Python prototype that converts consolidated SIT Engineering Cluster requ
 
 | Release check | Result |
 | --- | ---: |
-| Automated tests | `331 passed` |
+| Automated tests | `339 passed` |
 | Scheduled hard violations | `0` |
 | Schedulable-demand coverage | `97.35%` |
 | Template 2 readiness | `PASS` |
@@ -22,6 +22,7 @@ flowchart LR
     C --> D["Safe schedule generation"]
     D --> E["Hard and soft checks"]
     E --> F["Template 2 and visual outputs"]
+    F --> I["Resolution queue and upload gate"]
     B --> G["Quarantine and review reports"]
     D --> H["Unscheduled reasons"]
 ```
@@ -39,6 +40,8 @@ The scheduler never improves coverage by accepting a hard violation. Invalid, am
 - Supports bounded soft-constraint optimisation when runtime permits.
 - Exports official Template 2, a separate visual companion and stakeholder review workbooks.
 - Keeps quarantined and unscheduled demand explicit rather than hiding it.
+- Combines input quarantines, search failures and unclear special requests into one controlled resolution queue.
+- Separates validated partial-output approval from full Engineering-cluster upload approval.
 
 ## Quick Start
 
@@ -63,7 +66,8 @@ In the application:
 2. Validate the input and review any warnings.
 3. Generate the timetable.
 4. Open the proposed, submission-ready and visual outputs.
-5. Review quarantined or unscheduled cases before final approval.
+5. Open **Resolve Exceptions & Check Upload** and assign any unresolved items.
+6. Correct the authoritative source workbook, rerun, and upload only when the relevant gate passes.
 
 ## Engineering Validation Run
 
@@ -109,6 +113,7 @@ Generated files are written to `timetable_scheduler/output_files/` and `timetabl
 | `run_summary.xlsx` | Metrics, validation checks and unscheduled reasons |
 | `guarded_generation_report.xlsx` | Schedulable and quarantined demand reconciliation |
 | `preflight_report.xlsx` | Input issues and recommendations |
+| `exception_resolution_and_upload_approval.xlsx` | Staff resolution queue and calculated upload-approval checks |
 | `template2_submission_validation.xlsx` | Template 2 completeness and validity evidence |
 | `timetable_visualisation_validation.xlsx` | Visual-output reconciliation evidence |
 
@@ -157,12 +162,12 @@ Run the complete suite from the repository root:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Expected result: `331 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
+Expected result: `339 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
 
 After generating the Engineering evidence, run:
 
 ```powershell
-.\.venv\Scripts\python.exe validate_release.py
+.\.venv\Scripts\python.exe validate_release.py --current-outputs
 ```
 
 Expected result: `FINAL RELEASE VALIDATION: PASS`.
@@ -195,6 +200,8 @@ timetable_scheduler/
 - The scheduler is heuristic and does not prove global mathematical optimality.
 - Quarantined records require corrected source data or stakeholder clarification.
 - Search failures may require additional search time, resource changes or manual review.
+- The resolution workbook records decisions but does not edit the timetable; approved source corrections require a fresh run.
+- Direct integration with the institutional scheduling system is not implemented; the controlled handoff remains the validated Template 2 workbook.
 - The prototype supports timetabling staff; it does not replace final human approval.
 - No exact staff time-saving percentage is claimed because no formal timing study was performed.
 

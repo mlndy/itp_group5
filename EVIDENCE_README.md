@@ -21,8 +21,9 @@ The visual workbooks are supplementary. They are generated from validated schedu
 - `run_summary.xlsx`: scheduling summary, validation checks, run metadata, unscheduled reasons, resource audit and residual analysis.
 - `template2_submission_validation.xlsx`: Template 2 field validation, source-to-output reconciliation, programme schedule coverage and readiness status.
 - `timetable_visualisation_validation.xlsx`: reconciliation checks confirming that visual workbooks contain expected scheduled entries with no missing entries, unexpected entries or invalid overlaps.
+- `exception_resolution_and_upload_approval.xlsx`: unified staff queue for input quarantines, search failures and unclear remarks, with separate saved-output and full-cluster upload gates.
 
-Visual export validation passed. Template 2 readiness now passes the stricter programme-year completeness gate.
+Visual export validation and Template 2 structural readiness pass. Operational upload approval remains separately gated and must not be inferred from workbook-format readiness alone.
 
 ## Current Completeness-Gate Metrics
 
@@ -56,4 +57,5 @@ Template 2 readiness: PASS
 - The scheduler is heuristic and does not prove global optimality.
 - Quarantined records require source-data correction or stakeholder clarification.
 - Scheduler search failures remain visible for manual review.
+- Current upload approval is intentionally blocked until relevant source corrections and special-request confirmations are verified by a fresh run.
 - The prototype supports timetabling staff and does not replace staff judgement or final approval.

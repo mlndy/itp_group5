@@ -23,11 +23,12 @@ After the run completes, show:
 2. `generated/run_summary.xlsx`
 3. `generated/template2_submission_validation.xlsx`
 4. `generated/timetable_visualisation_validation.xlsx`
-5. `output_files/Template2_Submission_Ready.xlsx`
-6. `output_files/Template2_With_Visuals.xlsx`
-7. `output_files/Programme_Timetable_Visuals.xlsx`
-8. `output_files/Tutor_Timetable_Visuals.xlsx`
-9. `output_files/Room_Timetable_Visuals.xlsx`
+5. `generated/exception_resolution_and_upload_approval.xlsx`
+6. `output_files/Template2_Submission_Ready.xlsx`
+7. `output_files/Template2_With_Visuals.xlsx`
+8. `output_files/Programme_Timetable_Visuals.xlsx`
+9. `output_files/Tutor_Timetable_Visuals.xlsx`
+10. `output_files/Room_Timetable_Visuals.xlsx`
 
 ## Suggested Narration
 
@@ -58,7 +59,21 @@ Point out:
 Suggested narration:
 
 ```text
-The submission-ready Template 2 workbook is stricter than the proposed timetable. The current completeness gate is release-ready because 20 programme-years qualify against the required 20; unresolved demand remains in exception reports instead of being hidden.
+The submission-ready Template 2 workbook is stricter than the proposed timetable. Twenty programme-years qualify against the required twenty and the workbook validation passes. A separate operational upload gate still blocks handoff while critical special requests in the saved scope remain unconfirmed.
+```
+
+## Resolution And Approval Segment
+
+Open `exception_resolution_and_upload_approval.xlsx` and show:
+
+1. `Overview`
+2. `Resolution Queue`
+3. `Upload Approval`
+
+Suggested narration:
+
+```text
+The scheduler does not treat a technically valid workbook as automatic permission to upload. This queue assigns unresolved source, search and remarks issues to staff, records approved corrections, and requires a fresh verified run. Hard constraints cannot be waived through this workflow.
 ```
 
 ## Visual Timetable Segment
@@ -87,5 +102,5 @@ Point out:
 ## Closing
 
 ```text
-The prototype demonstrates the potential to reduce manual placement, checking, formatting and reporting effort while keeping exceptional and policy-based decisions under staff control.
+The prototype reduces manual placement, checking, formatting and reporting effort while keeping exceptional decisions and final internal-system approval under staff control.
 ```

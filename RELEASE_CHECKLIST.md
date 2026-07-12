@@ -4,7 +4,7 @@ Use this checklist before final v1.1 submission and GitHub release. The current 
 
 ## Repository
 
-- [ ] Final changes are on `codex/requirements-alignment`.
+- [ ] Final changes are on `codex/exception-resolution-upload-gate`.
 - [ ] Final changes are merged to `main` only after validation passes.
 - [ ] `main` is clean after validation.
 - [ ] `main` has been pushed.
@@ -44,6 +44,9 @@ Use this checklist before final v1.1 submission and GitHub release. The current 
 - [ ] Room visual timetable workbook is generated.
 - [ ] Visual timetable workbooks use scheduled assignments only and do not alter Template 2.
 - [ ] Unscheduled and quarantined cases remain visible.
+- [ ] Resolution queue combines quarantines, search failures and unclear remarks with source-row traceability.
+- [ ] Staff resolution fields cannot directly change scheduled assignments or Template 2 rows.
+- [ ] Desktop results distinguish validated saved-output approval from full Engineering upload approval.
 - [ ] Scheduled hard violations remain zero.
 - [ ] Proposed timetable output structure is unchanged.
 
@@ -58,7 +61,7 @@ Use this checklist before final v1.1 submission and GitHub release. The current 
 - [ ] Test result is at least:
 
 ```text
-331 passed
+339 passed
 ```
 
 - [ ] The guarded Engineering run completes twice with unchanged metrics:
@@ -85,6 +88,9 @@ Template 2 readiness: PASS
 ```
 
 - [ ] Do not proceed to release until qualifying submission-ready programme-years is at least `20` and Template 2 readiness is `PASS`.
+- [ ] Do not send a timetable to the internal system unless the relevant scope in `exception_resolution_and_upload_approval.xlsx` is `PASS`.
+- [ ] Confirm the gate uses `89` authoritative scheduler search-failure occurrences, not the `73` unscheduled assignment-row count.
+- [ ] Confirm open critical special requests in saved programme-years block validated upload approval.
 - [ ] Visual timetable validation matches:
 
 ```text
@@ -100,7 +106,7 @@ Invalid overlaps: 0
 Visual export status: PASS
 ```
 
-- [ ] `.\.venv\Scripts\python.exe validate_release.py` reports `FINAL RELEASE VALIDATION: PASS`.
+- [ ] `.\.venv\Scripts\python.exe validate_release.py --current-outputs` reports `FINAL RELEASE VALIDATION: PASS` for the documented CLI run.
 - [ ] Generated workbook SHA-256 values and logical fingerprints are recorded.
 
 ## Packages

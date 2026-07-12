@@ -9,13 +9,13 @@ The supplied `DSC2204_ITP_Group5_Report.pdf` was exported before the latest requ
 | 5 | In the Abstract, replace `3562 / 239 / 3323 / 3214 / 96.72% / 23 programme-years` with `3670 / 314 / 3356 / 3267 / 97.35% / 20 programme-years`. |
 | 7 | Update the executive-summary metrics and Template 2 counts to the current validation record below. |
 | 11 and 13 | Reconcile recorded demand as `3670 = 314 quarantined + 3356 schedulable`, and schedulable demand as `3356 = 3267 scheduled + 89 search failures`. |
-| 17 | Replace `314 tests` with `331 tests`; replace the run ID with `20260711_213010_ca078c`; update Table 8 scheduling totals. |
+| 17 | Replace `314 tests` with `339 tests`; replace the run ID with `20260711_213010_ca078c`; update Table 8 scheduling totals. |
 | 18 | Update the outcome table and chart to `3267 scheduled`, `89 search failures`, `314 quarantined`, `403 unresolved`, `97.35%` schedulable coverage and `89.02%` total coverage. Keep the fixed-session submetrics `834 / 595 / 239` unchanged. Update Template 2 to `20` qualifying programme-years, `195` strict rows and `3039` all-valid rows. |
 | 19 | Update the evidence table and effectiveness discussion to the same current metrics. State that meeting exactly `20` qualifying programme-years satisfies the required minimum; do not claim `23`. |
 | 23 | Update the conclusion to the current validation record and describe the separate `Template2_With_Visuals.xlsx` companion output. |
 | 26 | In the AI governance table, replace the old frozen-run figures with `3267 scheduled`, `314 quarantined`, `89 search failures` and `20` qualifying programme-years. |
 
-The focused implementation additions since that PDF export are authoritative root-`Data/` input handling, stronger upload-boundary traceability, calendar-aware demand validation, evidence-based common-module handling, corrected remarks reconciliation, the separate visual Template 2 companion workbook and the refined staged desktop workflow. These changes preserve zero scheduled hard violations and do not change the official Template 2 workbook structure.
+The focused implementation additions since that PDF export are authoritative root-`Data/` input handling, stronger upload-boundary traceability, calendar-aware demand validation, evidence-based common-module handling, corrected remarks reconciliation, the separate visual Template 2 companion workbook, the refined staged desktop workflow, and the controlled exception-resolution and upload-approval workbook. These changes preserve zero scheduled hard violations and do not change the official Template 2 workbook structure.
 
 ## Current Completeness-Gate Evidence
 
@@ -48,7 +48,7 @@ Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-The readiness gate passes at the required minimum of `20` programme-year schedules. Unresolved demand is still reported rather than hidden or forced into the upload workbook.
+Template 2 structural readiness passes at the required minimum of `20` programme-year schedules. Operational upload approval remains separately blocked while critical special requests in the saved scope are open. Unresolved demand is still reported rather than hidden or forced into the upload workbook.
 
 Evidence workbooks:
 
@@ -60,6 +60,7 @@ Evidence workbooks:
 - `timetable_scheduler/generated/template2_programme_year_reconciliation.xlsx`
 - `timetable_scheduler/generated/template2_exclusion_audit.xlsx`
 - `timetable_scheduler/generated/guarded_generation_report.xlsx`
+- `timetable_scheduler/generated/exception_resolution_and_upload_approval.xlsx`
 
 ## Visual Timetable Evidence
 

@@ -45,7 +45,19 @@ Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-`Qualifying submission-ready programme-years` is the strict completeness-gate count from the actual saved `Template2_Submission_Ready.xlsx` Timetable sheet after excluding programme-years with quarantined demand, search failures, invalid rows or ambiguous identity. This branch is release-ready because `20` meets the required minimum of `20`.
+`Qualifying submission-ready programme-years` is the strict completeness-gate count from the actual saved `Template2_Submission_Ready.xlsx` Timetable sheet after excluding programme-years with quarantined demand, search failures, invalid rows or ambiguous identity. The count of `20` meets the assessed structural minimum, but it does not override unresolved special-request review.
+
+## Exception Resolution And Upload Approval
+
+The final refinement exports `exception_resolution_and_upload_approval.xlsx` with:
+
+- a unified queue for input quarantines, scheduler search failures and unclear scheduling remarks;
+- source workbook, sheet and row traceability;
+- controlled staff-entry fields for ownership, correction, approval and rerun evidence;
+- a strict saved-output upload gate; and
+- a separate full Engineering-cluster completion gate.
+
+The current Engineering result remains hard-safe and Template 2 validation remains `PASS`, but operational upload approval is `BLOCKED` while relevant special requests and unresolved Engineering demand remain open. Staff must correct the authoritative source and rerun; changing a workbook status cannot alter the timetable or waive a hard constraint.
 
 ## Visualisation Metrics
 
@@ -77,6 +89,7 @@ The final metrics are validated through local generated evidence:
 - `timetable_scheduler/generated/template2_exclusion_audit.xlsx`
 - `timetable_scheduler/generated/timetable_visualisation_validation.xlsx`
 - `timetable_scheduler/generated/run_manifest.xlsx`
+- `timetable_scheduler/generated/exception_resolution_and_upload_approval.xlsx`
 - `timetable_scheduler/output_files/final_timetable_engineering_cluster.xlsx`
 - `timetable_scheduler/output_files/Template2_All_Valid_Scheduled_Rows.xlsx`
 - `timetable_scheduler/output_files/Template2_Submission_Ready.xlsx`
@@ -118,7 +131,7 @@ The live demonstration should use the non-optimised Engineering command because 
 Current expected test result:
 
 ```text
-331 passed
+339 passed
 ```
 
 Release validation result after generating completeness-gate Engineering evidence:
@@ -131,7 +144,7 @@ Run from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe validate_release.py
+.\.venv\Scripts\python.exe validate_release.py --current-outputs
 ```
 
 ## Known Limitations
@@ -140,5 +153,7 @@ Run from the repository root:
 - The prototype supports timetabling staff; it does not replace staff judgement or final approval.
 - Quarantined records require data correction or stakeholder clarification.
 - Scheduler search failures remain visible for operational review.
+- Template 2 format readiness is distinct from operational upload approval.
+- The resolution queue supports controlled staff decisions but requires authoritative source correction and a fresh verified run.
 - No exact staff time-savings claim is made because no formal timing study was performed.
 - Generated Excel workbooks are local artefacts and remain ignored by Git.

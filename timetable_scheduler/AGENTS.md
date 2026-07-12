@@ -10,7 +10,7 @@ The system accepts consolidated scheduling requirements, validates and quarantin
 
 The current isolated Engineering run is `20260711_213010_ca078c`.
 
-- Automated tests: `331 passed`
+- Automated tests: `339 passed`
 - Known openpyxl data-validation warnings: `80`
 - Final release validation: `PASS`
 - Recorded teaching occurrences: `3670`
@@ -86,6 +86,17 @@ Hard rules include room, tutor and student-group clash prevention; room capacity
 - Programme, tutor and room visuals are derived from validated scheduled assignments and must not reschedule data.
 - Unscheduled and quarantined demand remains in exception and validation reports.
 
+## Exception Resolution And Upload Approval
+
+- Every Engineering run must export `exception_resolution_and_upload_approval.xlsx`.
+- The workbook must preserve source-row evidence for input quarantines, scheduler search failures and special requests requiring review.
+- Staff-entered resolution fields are an audit record; changing a status must not directly alter scheduled assignments or Template 2 rows.
+- Approved corrections must be applied to the authoritative consolidated or fixed-session source and verified by a fresh scheduler run.
+- The strict saved-output gate and the full Engineering-completion gate are separate decisions.
+- A Template 2 validation `PASS` does not override open critical remarks for programme-years included in that saved workbook.
+- Full Engineering upload approval requires zero quarantined occurrences, zero scheduler search-failure occurrences, zero open special-request reviews, complete programme-years and zero scheduled hard violations.
+- Hard constraints cannot be waived through an `APPROVED_NON_HARD_EXCEPTION` resolution status.
+
 Preserve these evidence outputs:
 
 - `preflight_report.xlsx`
@@ -97,6 +108,7 @@ Preserve these evidence outputs:
 - `fixed_session_integrity_validation.xlsx`
 - `timetable_visualisation_validation.xlsx`
 - `run_manifest.xlsx`
+- `exception_resolution_and_upload_approval.xlsx`
 
 ## Coding Rules
 
@@ -135,7 +147,7 @@ Run the final Engineering workflow from `timetable_scheduler/`:
 Run release validation from the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe validate_release.py
+.\.venv\Scripts\python.exe validate_release.py --current-outputs
 ```
 
 Build the clean source package:

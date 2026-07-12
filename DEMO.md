@@ -18,7 +18,7 @@ cd C:\Users\Admin\Documents\GitHub\itp_group5
 Expected result:
 
 ```text
-331 passed
+339 passed
 ```
 
 ## Engineering Demo Command
@@ -59,7 +59,7 @@ Minimum required programme-year schedules: 20
 Template 2 readiness: PASS
 ```
 
-The saved submission-ready workbook is intentionally strict. This branch demonstrates safe scheduling and evidence reporting, and it is release-ready because `20` programme-years meet the full completeness gate.
+The saved submission-ready workbook is intentionally strict. Its structural and programme-completeness validation passes, but the separate operational upload gate remains `BLOCKED` until open special requests in the saved scope are confirmed and verified by a rerun.
 
 Open:
 
@@ -70,6 +70,18 @@ Open:
 - `timetable_scheduler/generated/template2_submission_validation.xlsx`
 - `timetable_scheduler/generated/template2_programme_year_reconciliation.xlsx`
 - `timetable_scheduler/generated/template2_exclusion_audit.xlsx`
+- `timetable_scheduler/generated/exception_resolution_and_upload_approval.xlsx`
+
+## Exception Resolution And Upload Approval
+
+Open `exception_resolution_and_upload_approval.xlsx` after the run.
+
+- `Overview` distinguishes validated saved-output approval from full Engineering-cluster approval.
+- `Resolution Queue` combines input quarantines, scheduler search failures and unclear special requests with source-row evidence and controlled staff-entry fields.
+- `Upload Approval` shows the exact PASS or BLOCKED checks for each scope.
+- Changing a queue status does not edit the timetable. Staff must correct the authoritative source workbook and rerun.
+
+For the current dataset, hard safety and Template 2 validation pass, while both upload gates are expected to remain `BLOCKED` because unresolved source records, search failures and special-request confirmations remain visible. This is a controlled operational outcome, not a hidden scheduling success.
 
 ## Visual Timetable Outputs
 
@@ -102,10 +114,11 @@ Visual export status: PASS
 - Scheduler search failures are schedulable occurrences the heuristic could not place within the configured search.
 - Programme, tutor and room visual workbooks are review views, not separate schedules.
 - `Validation Checks`, `guarded_generation_report.xlsx`, `template2_submission_validation.xlsx` and `timetable_visualisation_validation.xlsx` are the evidence pages for report and presentation use.
+- `exception_resolution_and_upload_approval.xlsx` is the final staff decision page before any internal-system handoff.
 
 ## Troubleshooting
 
 - Activate or call the project virtual environment before running commands.
 - Run pytest from the repository root for final validation.
 - Generated folders such as `timetable_scheduler/generated/`, `timetable_scheduler/output_files/` and `dist/` should not be committed.
-- If `validate_release.py` fails, rerun the Engineering demo command first so local generated evidence is fresh.
+- After the CLI demo run, validate that exact evidence with `..\.venv\Scripts\python.exe validate_release.py --current-outputs` from `timetable_scheduler/`.
