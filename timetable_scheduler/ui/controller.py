@@ -75,21 +75,26 @@ FileOpener = Callable[[str], object]
 EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
 
 OUTPUT_ACTIONS: dict[str, OutputAction] = {
+    "all_valid_timetable": OutputAction(
+        label="Open All Valid Template 2",
+        description="Review every hard-safe scheduled row in the official 16-sheet format.",
+        output_key="template2_all_valid_timetable",
+    ),
     "proposed_timetable": OutputAction(
-        label="Open Proposed Timetable",
-        description="View the generated timetable ready for review.",
+        label="Open Detailed Proposed Timetable",
+        description="Review unaggregated scheduled occurrences before Template 2 filtering.",
         output_key="proposed_timetable",
     ),
     "submission_ready_timetable": OutputAction(
-        label="Open Submission-Ready Timetable",
-        description="Open the validated Template 2 upload workbook for complete schedules.",
+        label="Open Strict Upload Template 2",
+        description="Contains only complete programme-years; verify the minimum-20 result before upload.",
         output_key="submission_ready_timetable",
     ),
     "template2_visuals": OutputAction(
-        label="Open Timetable With Visuals",
-        description="Open the official output together with linked programme calendar views.",
+        label="Open Review Workbook With Visuals",
+        description="Companion workbook with all hard-safe Template 2 rows and programme calendar views.",
         output_key="template2_visuals",
-        success_message="Opened the timetable workbook with programme visuals.",
+        success_message="Opened the all-valid Template 2 companion workbook with programme visuals.",
     ),
     "timetable_views": OutputAction(
         label="View Timetable Views",
@@ -130,6 +135,11 @@ OUTPUT_ACTIONS: dict[str, OutputAction] = {
         label="View Scheduling Summary",
         description="Review coverage, validation checks and scheduling findings.",
         output_key="run_summary",
+    ),
+    "template2_readiness": OutputAction(
+        label="Check Template 2 Readiness",
+        description="Review qualifying programme-years, exclusions and the minimum-20 submission check.",
+        output_key="template2_submission_validation",
     ),
     "resolution_workflow": OutputAction(
         label="Resolve Exceptions & Check Upload",
@@ -302,6 +312,10 @@ class TimetableUIController:
         search_failures = result.scheduler_search_failures if result.scheduler_search_failures else result.selected_search_failures
         return {
             "Coverage of schedulable teaching occurrences": f"{coverage:.2f}%",
+            "Template 2 readiness": (
+                f"{result.qualifying_programme_years:,} / {result.required_programme_years:,} ready "
+                f"({result.template2_readiness_status})"
+            ),
             "Scheduled teaching occurrences": f"{scheduled:,}",
             "Scheduling requirements needing review": f"{review_rows:,}",
             "Scheduler placement failures": f"{search_failures:,}",

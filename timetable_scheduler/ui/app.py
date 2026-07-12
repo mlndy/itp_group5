@@ -220,13 +220,16 @@ class TimetableSchedulerApp:
 
         ttk.Label(frame, text="SIT ENGINEERING CLUSTER", style="Eyebrow.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(frame, text="Timetable ready", style="Title.TLabel").grid(row=1, column=0, sticky="w", pady=(5, 0))
-        ttk.Label(frame, text="Validated outputs are ready for review.", style="Success.TLabel").grid(row=2, column=0, sticky="w", pady=(7, 14))
+        ttk.Label(frame, text="Outputs are ready for review; upload readiness is shown below.", style="Success.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(7, 14)
+        )
         self._build_stage_strip(frame, active_stage=2).grid(row=3, column=0, sticky="ew", pady=(0, 18))
 
         metrics = ttk.Frame(frame, style="App.TFrame")
         metrics.grid(row=4, column=0, sticky="ew")
         metric_labels = [
             ("Coverage of schedulable teaching occurrences", "Schedulable coverage"),
+            ("Template 2 readiness", "Template 2 readiness"),
             ("Scheduled teaching occurrences", "Scheduled occurrences"),
             ("Scheduling requirements needing review", "Needs review"),
             ("Scheduler placement failures", "Placement failures"),
@@ -255,7 +258,7 @@ class TimetableSchedulerApp:
         self._build_output_tab(
             notebook,
             "Main outputs",
-            ["submission_ready_timetable", "template2_visuals", "proposed_timetable", "all_files"],
+            ["all_valid_timetable", "submission_ready_timetable", "template2_visuals", "all_files"],
         )
         self._build_output_tab(
             notebook,
@@ -265,7 +268,15 @@ class TimetableSchedulerApp:
         self._build_output_tab(
             notebook,
             "Review",
-            ["resolution_workflow", "scheduling_summary", "unscheduled_review", "special_requests", "input_issues"],
+            [
+                "template2_readiness",
+                "proposed_timetable",
+                "resolution_workflow",
+                "scheduling_summary",
+                "unscheduled_review",
+                "special_requests",
+                "input_issues",
+            ],
         )
 
         ttk.Button(frame, text="Start another run", command=self._reset).grid(row=6, column=0, sticky="e", pady=(14, 0))

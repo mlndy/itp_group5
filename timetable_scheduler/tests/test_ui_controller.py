@@ -43,6 +43,8 @@ def make_result(tmp_path: Path) -> PipelineResult:
     for key, filename in {
         "proposed_timetable": "Proposed_Timetable.xlsx",
         "submission_ready_timetable": "Template2_Submission_Ready.xlsx",
+        "template2_all_valid_timetable": "Template2_All_Valid_Scheduled_Rows.xlsx",
+        "template2_submission_validation": "template2_submission_validation.xlsx",
         "template2_visuals": "Template2_With_Visuals.xlsx",
         "proposed_template2": "Template2.xlsx",
         "stakeholder_views": "stakeholder_views.xlsx",
@@ -88,6 +90,9 @@ def make_result(tmp_path: Path) -> PipelineResult:
         strict_upload_status="BLOCKED",
         full_scope_upload_status="BLOCKED",
         open_resolution_items=2,
+        qualifying_programme_years=1,
+        required_programme_years=20,
+        template2_readiness_status="FAIL",
     )
 
 
@@ -319,6 +324,7 @@ def test_pipeline_result_maps_to_simple_display_values(tmp_path: Path) -> None:
     values = controller.display_values(make_result(tmp_path))
 
     assert values["Coverage of schedulable teaching occurrences"] == "100.00%"
+    assert values["Template 2 readiness"] == "1 / 20 ready (FAIL)"
     assert values["Scheduled teaching occurrences"] == "93"
     assert values["Scheduling requirements needing review"] == "2"
     assert values["Scheduler placement failures"] == "0"
@@ -336,9 +342,14 @@ def test_friendly_output_keys_map_to_expected_files(tmp_path: Path) -> None:
     controller = TimetableUIController(file_opener=opened.append)
 
     actions = controller.output_actions()
-    assert actions["proposed_timetable"].description == "View the generated timetable ready for review."
+    assert actions["all_valid_timetable"].output_key == "template2_all_valid_timetable"
+    assert actions["all_valid_timetable"].label == "Open All Valid Template 2"
+    assert actions["proposed_timetable"].label == "Open Detailed Proposed Timetable"
     assert actions["submission_ready_timetable"].output_key == "submission_ready_timetable"
+    assert actions["submission_ready_timetable"].label == "Open Strict Upload Template 2"
     assert actions["template2_visuals"].output_key == "template2_visuals"
+    assert "Companion workbook" in actions["template2_visuals"].description
+    assert actions["template2_readiness"].output_key == "template2_submission_validation"
     assert actions["programme_visuals"].label == "Open Programme Timetables"
     assert actions["tutor_visuals"].label == "Open Tutor Timetables"
     assert actions["room_visuals"].label == "Open Room Timetables"

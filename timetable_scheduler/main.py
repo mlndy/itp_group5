@@ -524,6 +524,7 @@ def main() -> None:
     schedule_courses = validated_courses
     demand_courses = validated_courses
     programme_completeness_rows: list[dict[str, object]] = []
+    template2_visual_source_path = DEFAULT_TEMPLATE2_SUBMISSION_FILE
     if args.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         print("\nValidating fixed-session requirements...")
         fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
@@ -788,6 +789,7 @@ def main() -> None:
             enable_remark_interpretation=remarks_enabled,
             rooms=rooms,
         )
+        template2_visual_source_path = DEFAULT_TEMPLATE2_ALL_VALID_FILE
         export_submission_ready_schedule(
             final_schedule,
             DEFAULT_TEMPLATE2_SUBMISSION_FILE,
@@ -915,7 +917,7 @@ def main() -> None:
             tutor_path=DEFAULT_TUTOR_VISUALS_FILE,
             room_path=DEFAULT_ROOM_VISUALS_FILE,
             validation_path=DEFAULT_TIMETABLE_VISUALISATION_VALIDATION_FILE,
-            template2_source_path=DEFAULT_TEMPLATE2_SUBMISSION_FILE,
+            template2_source_path=template2_visual_source_path,
             template2_visual_path=DEFAULT_TEMPLATE2_VISUAL_FILE,
         )
         print(f"Saved: {DEFAULT_PROGRAMME_VISUALS_FILE}")
