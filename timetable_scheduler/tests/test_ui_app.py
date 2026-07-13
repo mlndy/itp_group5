@@ -18,7 +18,8 @@ def test_ui_source_exposes_one_consolidated_schedule_selector() -> None:
     assert source.count("askopenfilename") == 1
     assert "askdirectory" not in source
     assert "Template 1" not in source
-    assert "Template 2" not in source
+    assert "Select Template 2" not in source
+    assert "Template 2 input" not in source
 
 
 def test_ui_source_hides_room_selector_and_scheduling_options() -> None:
@@ -31,6 +32,9 @@ def test_ui_source_hides_room_selector_and_scheduling_options() -> None:
     assert "Consolidated Template 1" not in source
     assert "resolution_workflow" in source
     assert "Validated upload" in source
+    assert "all_valid_timetable" in source
+    assert "template2_readiness" in source
+    assert "Template 2 readiness" in source
 
 
 def test_progress_stage_mapping_returns_bounded_values() -> None:

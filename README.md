@@ -152,7 +152,7 @@ Latest isolated Engineering run: `20260711_213010_ca078c`
 | Room visual sheets | `48` |
 | Missing or unexpected visual entries | `0` |
 
-Earlier v1.0 and intermediate validation figures remain historical development evidence only. Current report and presentation claims should use the result above.
+Earlier v1.0 and intermediate validation figures remain historical development evidence only. Current assessed-report claims should use the result above.
 
 ## Tests And Release Validation
 
@@ -162,7 +162,7 @@ Run the complete suite from the repository root:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Expected result: `339 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
+Expected result: `344 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
 
 After generating the Engineering evidence, run:
 
@@ -178,7 +178,7 @@ Build a clean source package with:
 .\.venv\Scripts\python.exe scripts\build_clean_release.py
 ```
 
-The package excludes Git history, environments, caches, generated workbooks, temporary files and legacy input mirrors.
+The package contains runtime code, authoritative input data, setup/demo guidance, automated tests and release-validation entry points. It excludes Git history, environments, caches, generated workbooks, report/presentation assets and legacy input mirrors.
 
 ## Repository Layout
 
@@ -205,12 +205,9 @@ timetable_scheduler/
 - The prototype supports timetabling staff; it does not replace final human approval.
 - No exact staff time-saving percentage is claimed because no formal timing study was performed.
 
-## Project Evidence And AI Disclosure
+## Project Evidence
 
 - [Final results](FINAL_RESULTS.md)
-- [Requirements traceability](FINAL_REQUIREMENTS_TRACEABILITY.md)
-- [Release checklist](RELEASE_CHECKLIST.md)
-- [AI usage log](AI_USAGE_LOG.md)
-- [AI assistance statement](AI_ASSISTANCE_STATEMENT.md)
+- [Demo and local operation](DEMO.md)
 
-Group 5 defined the problem, requirements, architecture, validation criteria and final decisions. ChatGPT and OpenAI Codex supported implementation, debugging, testing, review and documentation under the team's direction. The final submission remains the responsibility of Group 5.
+Assessment discussion, presentation material and AI-use disclosure are maintained in the submitted report rather than duplicated as repository artifacts.

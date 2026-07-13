@@ -6,7 +6,40 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pipeline
+from data.models import Course
+from engine.fixed_scope import courses_cover_full_engineering_scope
 from ui.controller import build_default_ui_options
+
+
+def _course_from_source(source_file: str) -> Course:
+    """Create one source-traceable requirement for scope tests."""
+    return Course(
+        module_code="ENG1001",
+        activity="Lecture",
+        prog_yr="ENG/Y1",
+        class_size=30,
+        delivery_mode="f2f",
+        teaching_weeks=[1],
+        week_pattern="ALL",
+        staff_ids=["S001"],
+        duration_hrs=2,
+        source_file=source_file,
+    )
+
+
+def test_full_engineering_scope_requires_every_non_fixed_source(tmp_path: Path) -> None:
+    """Only a complete provenance set should bypass selected-input fixed scoping."""
+    engineering_folder = tmp_path / "Requirements_ENG"
+    engineering_folder.mkdir()
+    fixed_file = engineering_folder / "Fixed.xlsx"
+    for name in ["Programme A.xlsx", "Programme B.xlsx", fixed_file.name]:
+        (engineering_folder / name).write_text("placeholder", encoding="utf-8")
+
+    complete = [_course_from_source("Programme A.xlsx"), _course_from_source("Programme B.xlsx")]
+    incomplete = [_course_from_source("Programme A.xlsx")]
+
+    assert courses_cover_full_engineering_scope(complete, engineering_folder, fixed_file)
+    assert not courses_cover_full_engineering_scope(incomplete, engineering_folder, fixed_file)
 
 
 def test_ui_selected_workbook_excludes_unrelated_fixed_sessions(monkeypatch, tmp_path: Path) -> None:

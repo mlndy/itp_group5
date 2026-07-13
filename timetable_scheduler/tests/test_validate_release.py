@@ -379,6 +379,7 @@ def _create_release_workbooks(
         "guarded_report": tmp_path / "guarded_generation_report.xlsx",
         "template2_validation": tmp_path / "template2_submission_validation.xlsx",
         "template2_submission": tmp_path / "Template2_Submission_Ready.xlsx",
+        "template2_all_valid": tmp_path / "Template2_All_Valid_Scheduled_Rows.xlsx",
         "template2_visuals": tmp_path / "Template2_With_Visuals.xlsx",
         "template2_reconciliation": tmp_path / "template2_programme_year_reconciliation.xlsx",
         "visual_validation": tmp_path / "timetable_visualisation_validation.xlsx",
@@ -395,7 +396,16 @@ def _create_release_workbooks(
     _create_guarded_report(paths["guarded_report"])
     _create_template2_validation(paths["template2_validation"])
     _create_template2_submission(paths["template2_submission"])
-    _create_template2_submission(paths["template2_visuals"])
+    _create_template2_submission(
+        paths["template2_all_valid"],
+        row_count=validate_release.EXPECTED_ALL_VALID_TEMPLATE2_ROWS,
+        ready_count=98,
+    )
+    _create_template2_submission(
+        paths["template2_visuals"],
+        row_count=validate_release.EXPECTED_ALL_VALID_TEMPLATE2_ROWS,
+        ready_count=98,
+    )
     visual_companion = load_workbook(paths["template2_visuals"])
     visual_companion.create_sheet("VIS_Index")
     for index in range(validate_release.MIN_SUBMISSION_READY_PROGRAMME_YEARS):
@@ -423,6 +433,7 @@ def _validate(paths: dict[str, Path], *, test_root: Path | None = None) -> valid
         paths["guarded_report"],
         paths["template2_validation"],
         paths["template2_submission"],
+        paths["template2_all_valid"],
         paths["template2_reconciliation"],
         paths["visual_validation"],
         paths["fixed_integrity"],
@@ -443,6 +454,19 @@ def test_release_validator_passes_with_valid_temporary_workbooks(tmp_path: Path)
 
     assert result.passed
     assert result.failures == []
+
+
+def test_visual_companion_must_match_all_valid_review_workbook(tmp_path: Path) -> None:
+    """The visual companion should mirror all valid rows, not the strict upload subset."""
+    paths = _create_release_workbooks(tmp_path)
+    workbook = load_workbook(paths["template2_visuals"])
+    workbook["Timetable"].delete_rows(2, 1)
+    workbook.save(paths["template2_visuals"])
+
+    result = _validate(paths)
+
+    assert not result.passed
+    assert any("all-valid review workbook" in failure for failure in result.failures)
 
 
 def test_run_dir_resolution_uses_one_complete_evidence_folder(tmp_path: Path) -> None:

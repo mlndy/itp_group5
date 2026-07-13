@@ -2,10 +2,32 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from data.fixed_sessions import FixedSessionLoaderReport
 from data.models import Course, FixedSession
 from engine.fixed_reconciliation import normalise_programme_year
 from generator.fixed_scheduler import normalise_module_code
+
+
+def courses_cover_full_engineering_scope(
+    courses: list[Course],
+    engineering_folder: Path,
+    fixed_session_file: Path,
+) -> bool:
+    """Return True when provenance covers every non-fixed Engineering workbook."""
+    fixed_name = fixed_session_file.name.casefold()
+    expected_sources = {
+        path.name.casefold()
+        for path in engineering_folder.glob("*.xlsx")
+        if not path.name.startswith("~$") and path.name.casefold() != fixed_name
+    }
+    actual_sources = {
+        Path(course.source_file).name.casefold()
+        for course in courses
+        if course.source_file
+    }
+    return bool(expected_sources) and expected_sources <= actual_sources
 
 
 def selected_module_codes(courses: list[Course]) -> set[str]:

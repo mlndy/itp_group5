@@ -24,16 +24,23 @@ INDEX_SHEET = "Index"
 LEGEND_SHEET = "Legend"
 DATA_SHEET = "Structured Data"
 
-PHYSICAL_FILL = "D9EAF7"
-ONLINE_FILL = "D8F3EE"
-EXTERNAL_FILL = "FCE4D6"
-HEADER_FILL = "1F4E78"
-WARNING_FILL = "FFF2CC"
-DETAIL_FILL = "E2F0D9"
-GRID_FILL = "F7F9FB"
+PHYSICAL_FILL = "DCEAF7"
+ONLINE_FILL = "DDF2E8"
+EXTERNAL_FILL = "FCE8D5"
+HEADER_FILL = "17365D"
+SUBHEADER_FILL = "315B7D"
+ACCENT_FILL = "E8F0F7"
+WARNING_FILL = "FCE8B2"
+DETAIL_FILL = "DDEED9"
+DANGER_FILL = "F4CCCC"
+GRID_FILL = "F7F9FC"
+GRID_ALT_FILL = "EEF3F8"
+TEXT_COLOR = "1F2937"
+MUTED_TEXT_COLOR = "5E6A78"
 FIXED_BORDER = Side(style="thick", color="1F1F1F")
 GENERATED_BORDER = Side(style="thin", color="808080")
 THIN_BORDER = Side(style="thin", color="D9E2F3")
+HOUR_BORDER = Side(style="medium", color="B8C6D6")
 
 
 @dataclass(frozen=True, slots=True)
@@ -555,6 +562,7 @@ def export_template2_visual_workbook(
             entity,
             groups[entity],
             programme_rows,
+            index_sheet_name=index.title,
         )
     _write_index_sheet(index, "programme", groups, sheet_map, programme_rows)
 
@@ -582,44 +590,86 @@ def _write_entity_sheet(
     entity: str,
     entries: list[VisualTimetableEntry],
     programme_rows: list[dict[str, object]],
+    index_sheet_name: str = INDEX_SHEET,
 ) -> None:
     """Write one weekly grid plus detail table."""
     sheet.sheet_view.showGridLines = False
+    grid_end_row, grid_end_column = _write_week_grid(sheet, entries, entity_type, start_row=7)
+    last_column = get_column_letter(grid_end_column)
+
+    sheet.merge_cells(f"A1:{last_column}1")
     sheet["A1"] = title
-    sheet["A1"].font = Font(bold=True, size=16, color="FFFFFF")
+    sheet["A1"].font = Font(bold=True, size=17, color="FFFFFF")
     sheet["A1"].fill = PatternFill("solid", fgColor=HEADER_FILL)
+    sheet["A1"].alignment = Alignment(horizontal="left", vertical="center")
+    sheet.row_dimensions[1].height = 28
+
+    link_column = max(grid_end_column, 2)
+    if link_column > 2:
+        sheet.merge_cells(start_row=2, start_column=1, end_row=2, end_column=link_column - 1)
     sheet["A2"] = entity
-    sheet["A2"].font = Font(bold=True, size=13)
+    sheet["A2"].font = Font(bold=True, size=14, color=TEXT_COLOR)
+    sheet["A2"].alignment = Alignment(vertical="center")
+    index_link = sheet.cell(row=2, column=link_column, value="Back to Index")
+    index_link.hyperlink = f"#{index_sheet_name}!A1"
+    index_link.style = "Hyperlink"
+    index_link.alignment = Alignment(horizontal="right", vertical="center")
+    sheet.row_dimensions[2].height = 24
+
     status = _entity_status(entity_type, entity, entries, programme_rows)
+    sheet.merge_cells(f"A3:{last_column}3")
     sheet["A3"] = status
-    sheet["A3"].fill = PatternFill("solid", fgColor=WARNING_FILL if "Incomplete" in status else DETAIL_FILL)
+    sheet["A3"].fill = PatternFill("solid", fgColor=_status_fill(status))
+    sheet["A3"].font = Font(bold=True, color=TEXT_COLOR)
+    sheet["A3"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[3].height = 22
+
+    sheet.merge_cells(f"A4:{last_column}4")
     sheet["A4"] = _entity_summary(entity_type, entity, entries, programme_rows)
-    sheet["A5"] = "Legend: Physical, Online, External, FIXED, GENERATED, SHARED. Blocks show valid scheduled assignments only."
-    _write_week_grid(sheet, entries, start_row=7)
-    grid_end_row = sheet.max_row
-    grid_end_column = sheet.max_column
+    sheet["A4"].font = Font(bold=True, size=10, color=TEXT_COLOR)
+    sheet["A4"].fill = PatternFill("solid", fgColor=ACCENT_FILL)
+    sheet["A4"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[4].height = 22
+
+    sheet.merge_cells(f"A5:{last_column}5")
+    sheet["A5"] = "Blue physical | Green online | Amber external | Thick border fixed | Thin border generated"
+    sheet["A5"].font = Font(size=9, color=MUTED_TEXT_COLOR)
+    sheet["A5"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[5].height = 18
+
     detail_start = max(sheet.max_row + 3, 35)
-    sheet.cell(row=detail_start, column=1, value="Structured Detail")
-    sheet.cell(row=detail_start, column=1).font = Font(bold=True, size=12)
+    sheet.cell(row=detail_start, column=1, value="Audit Detail")
+    sheet.cell(row=detail_start, column=1).font = Font(bold=True, size=12, color=HEADER_FILL)
+    sheet.cell(row=detail_start, column=2, value="Full source trace is also available in Structured Data.")
+    sheet.cell(row=detail_start, column=2).font = Font(italic=True, size=9, color=MUTED_TEXT_COLOR)
     _write_table(sheet, _detail_columns(), [_entry_detail_row(entry) for entry in sorted(entries, key=_entry_sort_key)], start_row=detail_start + 1)
-    sheet.freeze_panes = "B8"
+    for row_index in range(detail_start + 2, sheet.max_row + 1):
+        sheet.row_dimensions[row_index].height = 26
+    sheet.freeze_panes = "B9"
+    sheet.sheet_view.zoomScale = 70 if grid_end_column > 12 else 85
+    sheet.sheet_properties.tabColor = DETAIL_FILL if "Incomplete" not in status else WARNING_FILL
     sheet.page_setup.orientation = "landscape"
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
-    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToWidth = 2 if grid_end_column > 12 else 1
     sheet.page_setup.fitToHeight = 0
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.page_margins.left = 0.25
     sheet.page_margins.right = 0.25
     sheet.page_margins.top = 0.5
     sheet.page_margins.bottom = 0.5
-    sheet.print_title_rows = "1:7"
+    sheet.print_title_rows = "1:8"
     sheet.oddHeader.center.text = f"{title} - {entity}"
     sheet.oddFooter.center.text = "Generated &D &T"
     sheet.oddFooter.right.text = "Page &P of &N"
     sheet.print_area = f"A1:{get_column_letter(grid_end_column)}{grid_end_row}"
 
 
-def _write_week_grid(sheet, entries: list[VisualTimetableEntry], start_row: int) -> None:
+def _write_week_grid(
+    sheet,
+    entries: list[VisualTimetableEntry],
+    entity_type: str,
+    start_row: int,
+) -> tuple[int, int]:
     """Write a weekly timetable grid using deterministic day lanes."""
     resolution = _time_resolution(entries)
     times = _time_axis(entries, resolution)
@@ -635,17 +685,23 @@ def _write_week_grid(sheet, entries: list[VisualTimetableEntry], start_row: int)
         first_col = current_col
         for lane in range(lane_count):
             columns[(day, lane)] = current_col
-            sheet.cell(row=start_row + 1, column=current_col, value=f"{day} {lane + 1}" if lane_count > 1 else "")
+            sheet.cell(row=start_row + 1, column=current_col, value=f"Lane {lane + 1}" if lane_count > 1 else "")
             current_col += 1
         sheet.cell(row=start_row, column=first_col, value=day)
         if current_col - first_col > 1:
             sheet.merge_cells(start_row=start_row, start_column=first_col, end_row=start_row, end_column=current_col - 1)
     for time_value, row_index in row_for_time.items():
-        sheet.cell(row=row_index, column=1, value=_format_time(time_value))
+        time_cell = sheet.cell(row=row_index, column=1, value=_format_time(time_value))
+        time_cell.font = Font(size=9, color=MUTED_TEXT_COLOR)
+        time_cell.alignment = Alignment(horizontal="right", vertical="top")
+        time_cell.fill = PatternFill("solid", fgColor="FFFFFF" if time_value.minute else GRID_ALT_FILL)
+        top_side = HOUR_BORDER if time_value.minute == 0 else THIN_BORDER
+        time_cell.border = Border(top=top_side, bottom=THIN_BORDER)
+        sheet.row_dimensions[row_index].height = 18 if resolution == 30 else 15
         for column in range(2, current_col):
             cell = sheet.cell(row=row_index, column=column)
-            cell.fill = PatternFill("solid", fgColor=GRID_FILL)
-            cell.border = Border(left=THIN_BORDER, right=THIN_BORDER, top=THIN_BORDER, bottom=THIN_BORDER)
+            cell.fill = PatternFill("solid", fgColor=GRID_FILL if time_value.minute else GRID_ALT_FILL)
+            cell.border = Border(left=THIN_BORDER, right=THIN_BORDER, top=top_side, bottom=THIN_BORDER)
     for day in VALID_DAYS:
         day_entries = [entry for entry in entries if entry.day == day]
         lanes = allocate_lanes(day_entries)
@@ -659,20 +715,27 @@ def _write_week_grid(sheet, entries: list[VisualTimetableEntry], start_row: int)
             end_row = last_row - 1
             if end_row > first_row:
                 sheet.merge_cells(start_row=first_row, start_column=column, end_row=end_row, end_column=column)
-            cell = sheet.cell(row=first_row, column=column, value=_block_text(entry))
+            cell = sheet.cell(row=first_row, column=column, value=_block_text(entry, entity_type))
             cell.fill = PatternFill("solid", fgColor=_entry_fill(entry))
             side = FIXED_BORDER if entry.is_fixed else GENERATED_BORDER
             cell.border = Border(left=side, right=side, top=side, bottom=side)
-            cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
-            cell.font = Font(size=9)
+            cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="left")
+            cell.font = Font(size=9, color=TEXT_COLOR)
+    lane_width = 17 if current_col > 12 else 20
     for column in range(1, current_col):
-        sheet.column_dimensions[get_column_letter(column)].width = 18 if column > 1 else 9
-    for row in range(start_row, start_row + 2):
-        for column in range(1, current_col):
-            cell = sheet.cell(row=row, column=column)
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor=HEADER_FILL)
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.column_dimensions[get_column_letter(column)].width = lane_width if column > 1 else 8.5
+    for column in range(1, current_col):
+        day_cell = sheet.cell(row=start_row, column=column)
+        day_cell.font = Font(bold=True, color="FFFFFF")
+        day_cell.fill = PatternFill("solid", fgColor=HEADER_FILL)
+        day_cell.alignment = Alignment(horizontal="center", vertical="center")
+        lane_cell = sheet.cell(row=start_row + 1, column=column)
+        lane_cell.font = Font(bold=True, size=9, color="FFFFFF")
+        lane_cell.fill = PatternFill("solid", fgColor=SUBHEADER_FILL)
+        lane_cell.alignment = Alignment(horizontal="center", vertical="center")
+    sheet.row_dimensions[start_row].height = 24
+    sheet.row_dimensions[start_row + 1].height = 18
+    return max(row_for_time.values(), default=start_row + 1), current_col - 1
 
 
 def _write_index_sheet(
@@ -703,14 +766,39 @@ def _write_index_sheet(
     else:
         columns = ["Room", "Location type", "Scheduled assignments", "Fixed assignments", "Capacity status", "External venue", "Earliest use", "Latest use", "Sheet link"]
         rows = [_room_index_row(entity, entries, sheet_map[entity]) for entity, entries in sorted(groups.items())]
-    _write_table(sheet, columns, rows)
-    for row_index in range(2, len(rows) + 2):
+    last_column = get_column_letter(len(columns))
+    sheet.merge_cells(f"A1:{last_column}1")
+    sheet["A1"] = f"{entity_type.title()} Timetable Directory"
+    sheet["A1"].font = Font(bold=True, size=18, color="FFFFFF")
+    sheet["A1"].fill = PatternFill("solid", fgColor=HEADER_FILL)
+    sheet["A1"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[1].height = 30
+    sheet.merge_cells(f"A2:{last_column}2")
+    sheet["A2"] = "Open a linked timetable below. Every calendar contains hard-valid scheduled assignments only."
+    sheet["A2"].font = Font(size=10, color=MUTED_TEXT_COLOR)
+    sheet["A2"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[2].height = 22
+    sheet.merge_cells(f"A4:{last_column}4")
+    sheet["A4"] = _index_summary(entity_type, groups, programme_rows)
+    sheet["A4"].font = Font(bold=True, size=11, color=TEXT_COLOR)
+    sheet["A4"].fill = PatternFill("solid", fgColor=ACCENT_FILL)
+    sheet["A4"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[4].height = 24
+    sheet.merge_cells(f"A5:{last_column}5")
+    sheet["A5"] = "Use filters to find a programme, tutor or room; select the final column to open its calendar."
+    sheet["A5"].font = Font(italic=True, size=9, color=MUTED_TEXT_COLOR)
+    _write_table(sheet, columns, rows, start_row=6)
+    for row_index in range(7, len(rows) + 7):
         cell = sheet.cell(row=row_index, column=len(columns))
         sheet_name = str(cell.value)
         cell.hyperlink = f"#{sheet_name}!A1"
         cell.style = "Hyperlink"
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    _style_index_statuses(sheet, columns, rows, start_row=7)
     sheet.sheet_view.showGridLines = False
-    sheet.freeze_panes = "A2"
+    sheet.freeze_panes = "A7"
+    sheet.sheet_view.zoomScale = 90
+    sheet.sheet_properties.tabColor = HEADER_FILL
     sheet.page_setup.orientation = "landscape"
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
     sheet.page_setup.fitToWidth = 1
@@ -720,8 +808,22 @@ def _write_index_sheet(
     sheet.page_margins.right = 0.25
     sheet.page_margins.top = 0.5
     sheet.page_margins.bottom = 0.5
-    sheet.print_title_rows = "1:1"
-    sheet.print_area = f"A1:{get_column_letter(len(columns))}{max(len(rows) + 1, 1)}"
+    sheet.print_title_rows = "1:6"
+    sheet.print_area = f"A1:{last_column}{max(len(rows) + 6, 6)}"
+
+    widths = {
+        "Programme": 16,
+        "Year": 9,
+        "Display name": 28,
+        "Status": 30,
+        "Tutor": 30,
+        "Room": 24,
+        "Location type": 18,
+        "Capacity status": 18,
+        "Sheet link": 24,
+    }
+    for column_index, header in enumerate(columns, start=1):
+        sheet.column_dimensions[get_column_letter(column_index)].width = widths.get(header, 17)
 
 
 def _write_legend_sheet(sheet) -> None:
@@ -734,28 +836,81 @@ def _write_legend_sheet(sheet) -> None:
         {"Marker": "GENERATED", "Meaning": "Generated by the scheduler."},
         {"Marker": "SHARED", "Meaning": "Shared or common-module session; trace by assignment ID."},
     ]
-    _write_table(sheet, ["Marker", "Meaning"], rows)
-    sheet["D1"] = "Instructions"
-    sheet["D2"] = "Use the Index links to open timetable sheets. Blocks show valid scheduled assignments only."
-    sheet["D3"] = "Unscheduled or quarantined requirements are reported in exception workbooks, not shown as calendar blocks."
-    sheet["D4"] = "Every block includes an assignment ID for traceability."
-    sheet["D1"].font = Font(bold=True)
+    sheet.merge_cells("A1:D1")
+    sheet["A1"] = "How to Read the Timetables"
+    sheet["A1"].font = Font(bold=True, size=18, color="FFFFFF")
+    sheet["A1"].fill = PatternFill("solid", fgColor=HEADER_FILL)
+    sheet["A1"].alignment = Alignment(vertical="center")
+    sheet.row_dimensions[1].height = 30
+    sheet.merge_cells("A2:D2")
+    sheet["A2"] = "Colour describes location; border weight describes scheduling origin."
+    sheet["A2"].font = Font(size=10, color=MUTED_TEXT_COLOR)
+    _write_table(sheet, ["Marker", "Meaning"], rows, start_row=4)
+    marker_fills = {
+        "Physical session": PHYSICAL_FILL,
+        "ONLINE": ONLINE_FILL,
+        "EXTERNAL": EXTERNAL_FILL,
+        "SHARED": ACCENT_FILL,
+    }
+    for row_index in range(5, 11):
+        marker = str(sheet.cell(row=row_index, column=1).value or "")
+        sheet.cell(row=row_index, column=1).fill = PatternFill("solid", fgColor=marker_fills.get(marker, "FFFFFF"))
+        side = FIXED_BORDER if marker == "FIXED" else GENERATED_BORDER if marker == "GENERATED" else THIN_BORDER
+        sheet.cell(row=row_index, column=1).border = Border(left=side, right=side, top=side, bottom=side)
+        sheet.row_dimensions[row_index].height = 28
+    sheet.merge_cells("A13:D13")
+    sheet["A13"] = "Workbook guidance"
+    sheet["A13"].font = Font(bold=True, size=12, color=HEADER_FILL)
+    instructions = [
+        "Use the Index links to open timetable sheets.",
+        "Calendar blocks contain valid scheduled assignments only.",
+        "Unscheduled or quarantined demand remains visible in the exception and summary workbooks.",
+        "Full assignment IDs and source occurrence trace are preserved in Structured Data.",
+    ]
+    for offset, instruction in enumerate(instructions, start=14):
+        sheet.merge_cells(start_row=offset, start_column=1, end_row=offset, end_column=4)
+        sheet.cell(row=offset, column=1, value=instruction)
+        sheet.cell(row=offset, column=1).alignment = Alignment(wrap_text=True, vertical="center")
+        sheet.row_dimensions[offset].height = 24
+    sheet.column_dimensions["A"].width = 22
+    sheet.column_dimensions["B"].width = 54
+    sheet.column_dimensions["C"].width = 3
+    sheet.column_dimensions["D"].width = 24
+    sheet.sheet_view.showGridLines = False
+    sheet.freeze_panes = "A5"
+    sheet.sheet_properties.tabColor = WARNING_FILL
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
 
 
 def _write_structured_data_sheet(sheet, entries: list[VisualTimetableEntry]) -> None:
     """Write exact row-level visual data."""
     _write_table(sheet, _detail_columns(), [_entry_detail_row(entry) for entry in sorted(entries, key=_entry_sort_key)])
+    sheet.sheet_view.showGridLines = False
+    sheet.sheet_view.zoomScale = 85
+    sheet.sheet_properties.tabColor = "A5A5A5"
+    for row_index in range(2, sheet.max_row + 1):
+        sheet.row_dimensions[row_index].height = 24
+    for column_index, width in enumerate((28, 14, 18, 22, 28, 28, 22, 20, 12, 10, 10, 24, 18, 16, 28, 36), start=1):
+        sheet.column_dimensions[get_column_letter(column_index)].width = width
 
 
 def _write_table(sheet, columns: list[str], rows: object, start_row: int = 1) -> None:
     """Write rows with a header and Excel table formatting."""
     row_list = list(rows or [])
     for column_index, header in enumerate(columns, start=1):
-        sheet.cell(row=start_row, column=column_index, value=header)
+        cell = sheet.cell(row=start_row, column=column_index, value=header)
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor=HEADER_FILL)
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for row_offset, row in enumerate(row_list, start=1):
         for column_index, header in enumerate(columns, start=1):
             value = row.get(header, "") if isinstance(row, dict) else ""
-            sheet.cell(row=start_row + row_offset, column=column_index, value=value)
+            cell = sheet.cell(row=start_row + row_offset, column=column_index, value=value)
+            cell.alignment = Alignment(vertical="top", wrap_text=False)
+            if row_offset % 2 == 0:
+                cell.fill = PatternFill("solid", fgColor=GRID_FILL)
+    sheet.row_dimensions[start_row].height = 30
     sheet.freeze_panes = f"A{start_row + 1}"
     sheet.auto_filter.ref = f"A{start_row}:{get_column_letter(len(columns))}{max(start_row + len(row_list), start_row)}"
 
@@ -770,17 +925,13 @@ def _style_workbook(workbook: Workbook) -> None:
 def _style_sheets(sheets: list) -> None:
     """Apply visual styling only to the supplied worksheets."""
     for sheet in sheets:
-        for row in sheet.iter_rows():
-            for cell in row:
-                cell.alignment = Alignment(wrap_text=True, vertical="top")
-        for cell in sheet[1]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor=HEADER_FILL)
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        sheet.sheet_view.showGridLines = False
         for column_cells in sheet.columns:
             column_letter = get_column_letter(column_cells[0].column)
             max_length = max(len(str(cell.value or "")) for cell in column_cells)
-            sheet.column_dimensions[column_letter].width = min(max(max_length + 2, 10), 36)
+            dimension = sheet.column_dimensions[column_letter]
+            if dimension.width in {None, 13.0}:
+                dimension.width = min(max(max_length + 2, 10), 36)
 
 
 def _scheduled_valid_assignments(assignments: list[Assignment]) -> list[Assignment]:
@@ -1036,16 +1187,77 @@ def _entity_status(entity_type: str, entity: str, entries: list[VisualTimetableE
 def _entity_summary(entity_type: str, entity: str, entries: list[VisualTimetableEntry], programme_rows: list[dict[str, object]]) -> str:
     """Return concise sheet summary text."""
     if entity_type != "programme":
-        return f"Scheduled entries: {len(entries)} | Fixed: {sum(1 for item in entries if item.is_fixed)} | Generated: {sum(1 for item in entries if not item.is_fixed)}"
+        return (
+            f"Scheduled blocks {len(entries)} | "
+            f"Fixed {sum(1 for item in entries if item.is_fixed)} | "
+            f"Generated {sum(1 for item in entries if not item.is_fixed)} | "
+            f"Online {sum(1 for item in entries if _is_online(item))}"
+        )
     row = _programme_row(entity, programme_rows) or {}
     return (
-        f"Required occurrences: {row.get('Total Required Occurrences', '')} | "
-        f"Scheduled occurrences: {row.get('Valid Exported Rows', len(entries))} | "
-        f"Quarantined occurrences: {row.get('Quarantined Occurrences', 0)} | "
-        f"Unscheduled search failures: {row.get('Unscheduled Search Failures', 0)} | "
-        f"Submission-ready status: {row.get('Submission-Ready Status', '')}. "
-        "This visual timetable shows valid scheduled classes only. Review the exception report for unresolved requirements."
+        f"Required {row.get('Total Required Occurrences', '')} | "
+        f"Scheduled {row.get('Valid Exported Rows', len(entries))} | "
+        f"Quarantined {row.get('Quarantined Occurrences', 0)} | "
+        f"Unscheduled {row.get('Unscheduled Search Failures', 0)} | "
+        f"Submission {row.get('Submission-Ready Status', '') or 'Not assessed'}"
     )
+
+
+def _index_summary(
+    entity_type: str,
+    groups: dict[str, list[VisualTimetableEntry]],
+    programme_rows: list[dict[str, object]],
+) -> str:
+    """Return a compact directory summary."""
+    entries = [entry for group_entries in groups.values() for entry in group_entries]
+    parts = [
+        f"Timetables {len(groups)}",
+        f"Scheduled blocks {len(entries)}",
+        f"Fixed {sum(1 for entry in entries if entry.is_fixed)}",
+        f"Online {sum(1 for entry in entries if _is_online(entry))}",
+    ]
+    if entity_type == "programme":
+        ready = sum(
+            1
+            for entity, entity_entries in groups.items()
+            if _entity_status(entity_type, entity, entity_entries, programme_rows) == "Submission ready"
+        )
+        parts.insert(1, f"Submission ready {ready}")
+    return " | ".join(parts)
+
+
+def _style_index_statuses(
+    sheet,
+    columns: list[str],
+    rows: list[dict[str, object]],
+    start_row: int,
+) -> None:
+    """Apply semantic fills to directory status cells."""
+    status_columns = [
+        index + 1
+        for index, header in enumerate(columns)
+        if header in {"Status", "Submission ready", "Capacity status", "External venue"}
+    ]
+    for row_index in range(start_row, start_row + len(rows)):
+        sheet.row_dimensions[row_index].height = 22
+        for column_index in status_columns:
+            cell = sheet.cell(row=row_index, column=column_index)
+            value = str(cell.value or "")
+            if not value:
+                continue
+            cell.fill = PatternFill("solid", fgColor=_status_fill(value))
+            cell.font = Font(bold=True, size=9, color=TEXT_COLOR)
+            cell.alignment = Alignment(vertical="center", wrap_text=False)
+
+
+def _status_fill(value: str) -> str:
+    """Return a semantic fill for status text."""
+    text = value.casefold()
+    if any(token in text for token in ("fail", "incomplete", "excluded", "unknown")):
+        return DANGER_FILL if "fail" in text else WARNING_FILL
+    if any(token in text for token in ("pass", "complete", "ready", "adequate", "yes")):
+        return DETAIL_FILL
+    return ACCENT_FILL
 
 
 def _programme_row(entity: str, rows: list[dict[str, object]]) -> dict[str, object] | None:
@@ -1154,28 +1366,59 @@ def _detail_columns() -> list[str]:
     ]
 
 
-def _block_text(entry: VisualTimetableEntry) -> str:
+def _block_text(entry: VisualTimetableEntry, entity_type: str) -> str:
     """Return readable block text."""
-    markers = []
-    markers.append("FIXED" if entry.is_fixed else "GENERATED")
+    markers = ["FIXED" if entry.is_fixed else "GENERATED"]
     if _is_online(entry):
         markers.append("ONLINE")
     if entry.is_external:
         markers.append("EXTERNAL")
     if entry.is_shared:
         markers.append("SHARED")
-    room_text = ", ".join(entry.rooms) if entry.rooms else "ONLINE"
+    room_text = _compact_list(entry.rooms, "Online")
+    tutor_text = _compact_list(entry.lecturers, "Unassigned tutor")
+    group_text = _compact_list(entry.groups, entry.programme_year)
+    if entity_type == "programme":
+        context_lines = [room_text, tutor_text]
+    elif entity_type == "tutor":
+        context_lines = [group_text, room_text]
+    else:
+        context_lines = [group_text, tutor_text]
     return "\n".join(
         [
-            entry.module_code,
-            f"{entry.activity} | {' / '.join(entry.groups)}",
-            room_text,
-            ", ".join(entry.lecturers),
-            f"Weeks { _weeks_text(entry.teaching_weeks) }",
-            " ".join(markers),
-            entry.assignment_id,
+            f"{entry.module_code} | {entry.activity}",
+            *context_lines,
+            f"Wk {_compact_weeks_text(entry.teaching_weeks)}",
+            " | ".join(markers),
         ]
     )
+
+
+def _compact_list(values: tuple[str, ...], fallback: str, limit: int = 2) -> str:
+    """Return a short list label for a calendar block."""
+    cleaned = [str(value).strip() for value in values if str(value).strip()]
+    if not cleaned:
+        return fallback
+    visible = cleaned[:limit]
+    suffix = f" +{len(cleaned) - limit}" if len(cleaned) > limit else ""
+    return ", ".join(visible) + suffix
+
+
+def _compact_weeks_text(weeks: tuple[int, ...]) -> str:
+    """Return teaching weeks as compact inclusive ranges."""
+    values = sorted(set(weeks))
+    if not values:
+        return "-"
+    ranges: list[str] = []
+    start = previous = values[0]
+    for value in values[1:]:
+        if value == previous + 1:
+            previous = value
+            continue
+        ranges.append(str(start) if start == previous else f"{start}-{previous}")
+        start = previous = value
+    ranges.append(str(start) if start == previous else f"{start}-{previous}")
+    return ", ".join(ranges)
 
 
 def _entry_fill(entry: VisualTimetableEntry) -> str:

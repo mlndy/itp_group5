@@ -11,6 +11,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "dist" / "itp_group5_prototype_v1.1.0.zip"
 
 EXCLUDED_DIR_NAMES = {
+    ".agents",
+    ".codex",
     ".git",
     ".tmp",
     "tmp",
@@ -21,9 +23,9 @@ EXCLUDED_DIR_NAMES = {
     "__pycache__",
     "generated",
     "output_files",
-    "output",
     "dist",
     "final_verification",
+    "presentation_assets",
     ".vscode",
     ".idea",
 }
@@ -40,42 +42,34 @@ EXCLUDED_FILE_PATTERNS = {
     ".DS_Store",
     "Thumbs.db",
 }
-REQUIRED_PATHS = {
+RELEASE_FILES = {
     "README.md",
-    "ADDITIONAL_REQUIREMENTS_COMPLIANCE.md",
     "DEMO.md",
-    "DEMO_RUNBOOK.md",
-    "EVIDENCE_README.md",
-    "AI_USAGE_LOG.md",
-    "AI_ASSISTANCE_STATEMENT.md",
-    "DEMO_SCRIPT.md",
     "FINAL_RESULTS.md",
-    "FINAL_REQUIREMENTS_TRACEABILITY.md",
-    "OPTIMISER_EVIDENCE.md",
-    "PRESENTATION_EVIDENCE.md",
     "pytest.ini",
-    "RELEASE_CHECKLIST.md",
-    "REPORT_EVIDENCE.md",
     "requirements.txt",
     "validate_release.py",
     "scripts/build_clean_release.py",
-    "scripts/export_final_metrics.py",
     "scripts/run_controlled_demo.py",
     "scripts/run_demo.ps1",
-    "scripts/verify_final_release.ps1",
-    "timetable_scheduler/AGENTS.md",
+    "timetable_scheduler/config.py",
     "timetable_scheduler/main.py",
+    "timetable_scheduler/pipeline.py",
     "timetable_scheduler/run_ui.py",
     "timetable_scheduler/requirements.txt",
-    "Data/Common Modules(Sheet1).csv",
-    "Data/Requirements_ENG",
-    "Data/Requirements Template.xlsx",
-    "Data/TTConstraints_timetline(Constraints).xlsx",
-    "Data/Uni-Wide Module.xlsx",
-    "Data/Upload template_System (Template 2).xlsx",
-    "Data/Venue Information(Campus Court).csv",
-    "timetable_scheduler/tests",
+    "timetable_scheduler/validate_release.py",
 }
+RELEASE_DIRS = {
+    "Data",
+    "timetable_scheduler/data",
+    "timetable_scheduler/engine",
+    "timetable_scheduler/generator",
+    "timetable_scheduler/optimiser",
+    "timetable_scheduler/output",
+    "timetable_scheduler/tests",
+    "timetable_scheduler/ui",
+}
+REQUIRED_PATHS = RELEASE_FILES | RELEASE_DIRS
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +87,8 @@ def is_excluded(relative_path: Path) -> bool:
         return True
     if any(part in EXCLUDED_DIR_NAMES for part in relative_path.parts):
         return True
+    if any(part.startswith("extracted_") for part in relative_path.parts):
+        return True
     return any(fnmatch.fnmatch(relative_path.name, pattern) for pattern in EXCLUDED_FILE_PATTERNS)
 
 
@@ -105,18 +101,18 @@ def ensure_required_files(source_root: Path) -> None:
 
 
 def iter_release_files(source_root: Path, output_path: Path) -> list[Path]:
-    """Return sorted source files that should be written to the ZIP."""
-    files: list[Path] = []
+    """Return sorted allow-listed runtime files for the ZIP."""
+    files: set[Path] = set()
     resolved_output = output_path.resolve()
-    for path in source_root.rglob("*"):
-        if not path.is_file():
+    candidates = [source_root / path for path in RELEASE_FILES]
+    for directory in RELEASE_DIRS:
+        candidates.extend((source_root / directory).rglob("*"))
+    for path in candidates:
+        if not path.is_file() or path.resolve() == resolved_output:
             continue
         relative = path.relative_to(source_root)
-        if path.resolve() == resolved_output:
-            continue
-        if is_excluded(relative):
-            continue
-        files.append(relative)
+        if not is_excluded(relative):
+            files.add(relative)
     return sorted(files, key=lambda item: item.as_posix().casefold())
 
 

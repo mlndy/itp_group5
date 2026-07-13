@@ -30,32 +30,27 @@ def create_required_release_tree(root: Path) -> None:
     """Create the minimum required files for a release ZIP test."""
     for path in [
         "README.md",
-        "ADDITIONAL_REQUIREMENTS_COMPLIANCE.md",
         "DEMO.md",
-        "DEMO_RUNBOOK.md",
-        "EVIDENCE_README.md",
-        "AI_USAGE_LOG.md",
-        "AI_ASSISTANCE_STATEMENT.md",
-        "DEMO_SCRIPT.md",
         "FINAL_RESULTS.md",
-        "FINAL_REQUIREMENTS_TRACEABILITY.md",
-        "OPTIMISER_EVIDENCE.md",
-        "PRESENTATION_EVIDENCE.md",
         "pytest.ini",
-        "RELEASE_CHECKLIST.md",
-        "REPORT_EVIDENCE.md",
         "requirements.txt",
         "validate_release.py",
         "scripts/build_clean_release.py",
-        "scripts/export_final_metrics.py",
         "scripts/run_controlled_demo.py",
         "scripts/run_demo.ps1",
-        "scripts/verify_final_release.ps1",
-        "timetable_scheduler/AGENTS.md",
+        "timetable_scheduler/config.py",
         "timetable_scheduler/main.py",
+        "timetable_scheduler/pipeline.py",
         "timetable_scheduler/run_ui.py",
         "timetable_scheduler/requirements.txt",
+        "timetable_scheduler/validate_release.py",
+        "timetable_scheduler/data/models.py",
+        "timetable_scheduler/engine/constraint_checker.py",
+        "timetable_scheduler/generator/scheduler.py",
+        "timetable_scheduler/optimiser/local_search.py",
+        "timetable_scheduler/output/exporter.py",
         "timetable_scheduler/tests/test_placeholder.py",
+        "timetable_scheduler/ui/app.py",
         "Data/Common Modules(Sheet1).csv",
         "Data/Requirements_ENG/2510_DSC.xlsx",
         "Data/Requirements Template.xlsx",
@@ -98,6 +93,15 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
         "notes.temp",
         "run.log",
         "old_release.zip",
+        ".agents/session.md",
+        ".codex/config.json",
+        "presentation_assets/timetable.png",
+        "extracted_v110_smoke_20260627/README.md",
+        "AI_USAGE_LOG.md",
+        "AI_ASSISTANCE_STATEMENT.md",
+        "PRESENTATION_EVIDENCE.md",
+        "REPORT_EVIDENCE.md",
+        "DEMO_SCRIPT.md",
     ]:
         write_file(tmp_path / path)
 
@@ -109,7 +113,17 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
     assert "README.md" in names
     assert "Data/Requirements_ENG/2510_DSC.xlsx" in names
     assert "Data/Upload template_System (Template 2).xlsx" in names
+    assert "timetable_scheduler/ui/app.py" in names
+    assert "timetable_scheduler/output/exporter.py" in names
+    assert "pytest.ini" in names
+    assert "timetable_scheduler/tests/test_placeholder.py" in names
+    assert "AI_USAGE_LOG.md" not in names
+    assert "AI_ASSISTANCE_STATEMENT.md" not in names
+    assert "PRESENTATION_EVIDENCE.md" not in names
+    assert "REPORT_EVIDENCE.md" not in names
+    assert "DEMO_SCRIPT.md" not in names
     assert not any(name.startswith(".git/") for name in names)
+    assert not any(name.startswith(".agents/") or name.startswith(".codex/") for name in names)
     assert not any(name.startswith(".tmp/") for name in names)
     assert not any(name.startswith("tmp/") for name in names)
     assert not any(".venv/" in name or name.startswith("venv/") or name.startswith("env/") for name in names)
@@ -119,6 +133,7 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
     assert not any(name.startswith("timetable_scheduler/input/") for name in names)
     assert not any(name.startswith("dist/") for name in names)
     assert not any(name.startswith("final_verification/") for name in names)
+    assert not any(name.startswith("presentation_assets/") or name.startswith("extracted_") for name in names)
     assert not any(name.startswith(".vscode/") or name.startswith(".idea/") for name in names)
     assert ".DS_Store" not in names
     assert "Thumbs.db" not in names

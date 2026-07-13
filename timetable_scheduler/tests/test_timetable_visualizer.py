@@ -331,6 +331,63 @@ def test_programme_visual_sheet_shows_incomplete_banner(tmp_path: Path) -> None:
         workbook.close()
 
 
+def test_visual_workbook_prioritises_calendar_readability_and_keeps_trace(tmp_path: Path) -> None:
+    """Calendar blocks should stay compact while structured data retains full trace."""
+    assignment = make_assignment()
+    result = export_timetable_visuals(
+        assignments=[assignment],
+        rooms=[assignment.room],
+        programme_rows=programme_rows(),
+        programme_path=tmp_path / "Programme_Timetable_Visuals.xlsx",
+        tutor_path=tmp_path / "Tutor_Timetable_Visuals.xlsx",
+        room_path=tmp_path / "Room_Timetable_Visuals.xlsx",
+        validation_path=tmp_path / "timetable_visualisation_validation.xlsx",
+    )
+
+    workbook = load_workbook(result.programme_path, read_only=False, data_only=True)
+    try:
+        programme_sheet_name = next(name for name in workbook.sheetnames if name.startswith("Prog_"))
+        programme_sheet = workbook[programme_sheet_name]
+        block_text = str(programme_sheet["B9"].value)
+        full_id = scheduled_assignment_id(assignment)
+
+        assert block_text.startswith("ENG1001 | Lecture")
+        assert "Wk 1" in block_text
+        assert full_id not in block_text
+        assert programme_sheet.freeze_panes == "B9"
+        assert any(cell.value == "Back to Index" and cell.hyperlink for cell in programme_sheet[2])
+        assert full_id in str(workbook["Structured Data"]["P2"].value)
+    finally:
+        workbook.close()
+
+
+def test_visual_directory_has_dashboard_header_links_and_status_colour(tmp_path: Path) -> None:
+    """The visual directory should be presentation-ready and remain navigable."""
+    assignment = make_assignment()
+    result = export_timetable_visuals(
+        assignments=[assignment],
+        rooms=[assignment.room],
+        programme_rows=programme_rows(),
+        programme_path=tmp_path / "Programme_Timetable_Visuals.xlsx",
+        tutor_path=tmp_path / "Tutor_Timetable_Visuals.xlsx",
+        room_path=tmp_path / "Room_Timetable_Visuals.xlsx",
+        validation_path=tmp_path / "timetable_visualisation_validation.xlsx",
+    )
+
+    workbook = load_workbook(result.programme_path, read_only=False, data_only=True)
+    try:
+        index = workbook["Index"]
+        assert index["A1"].value == "Programme Timetable Directory"
+        assert index["A6"].value == "Programme"
+        assert index["J7"].hyperlink is not None
+        assert index["I7"].value == "PASS"
+        assert index["I7"].fill.fgColor.rgb not in {"00000000", "00FFFFFF"}
+        assert index.freeze_panes == "A7"
+        assert "Structured Data" in workbook["Legend"]["A17"].value
+    finally:
+        workbook.close()
+
+
 def test_validation_detects_tutor_overlap() -> None:
     """Tutor and room visual validation should flag overlapping entries."""
     left = make_assignment()

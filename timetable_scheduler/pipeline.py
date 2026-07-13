@@ -66,7 +66,7 @@ from engine.fixed_reconciliation import (
     export_fixed_reconciliation_report,
     reconcile_fixed_sessions,
 )
-from engine.fixed_scope import filter_fixed_sessions_to_selected_scope
+from engine.fixed_scope import courses_cover_full_engineering_scope, filter_fixed_sessions_to_selected_scope
 from engine.fixed_issue_analysis import export_fixed_issue_workbooks
 from engine.guarded_generation import (
     build_guarded_generation_state,
@@ -180,6 +180,9 @@ class PipelineResult:
     strict_upload_status: str = "NOT_EVALUATED"
     full_scope_upload_status: str = "NOT_EVALUATED"
     open_resolution_items: int = 0
+    qualifying_programme_years: int = 0
+    required_programme_years: int = 20
+    template2_readiness_status: str = "NOT_EVALUATED"
 
 
 class PipelineCancelled(RuntimeError):
@@ -439,7 +442,11 @@ def run_timetable_pipeline(
     if options.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         _emit(progress_callback, "Checking fixed-session requirements")
         fixed_sessions, fixed_loader_report = load_fixed_sessions(DEFAULT_FIXED_SESSION_FILE)
-        if input_mode != "default_engineering_dataset":
+        if input_mode != "default_engineering_dataset" and not courses_cover_full_engineering_scope(
+            courses,
+            DEFAULT_ENGINEERING_FOLDER,
+            DEFAULT_FIXED_SESSION_FILE,
+        ):
             fixed_sessions, fixed_loader_report, _fixed_scope_rows = filter_fixed_sessions_to_selected_scope(
                 fixed_sessions,
                 fixed_loader_report,
@@ -676,6 +683,10 @@ def run_timetable_pipeline(
     strict_upload_status = "NOT_EVALUATED"
     full_scope_upload_status = "NOT_EVALUATED"
     open_resolution_items = 0
+    qualifying_programme_years = 0
+    required_programme_years = 20
+    template2_readiness_status = "NOT_EVALUATED"
+    template2_visual_source_path = paths["submission_ready_timetable"]
     if options.scope == "eng" and DEFAULT_FIXED_SESSION_FILE.exists():
         programme_rows = build_programme_completeness_rows(
             demand_courses,
@@ -708,6 +719,16 @@ def run_timetable_pipeline(
             all_valid_workbook_path=paths["template2_all_valid_timetable"],
             quarantined_requirements=quarantined_requirements,
         )
+        qualifying_programme_years = int(
+            template2_validation.summary.get("qualifying submission-ready programme-years", 0) or 0
+        )
+        required_programme_years = int(
+            template2_validation.summary.get("required minimum programme-year schedules", 20) or 20
+        )
+        template2_readiness_status = str(
+            template2_validation.summary.get("Template 2 readiness status", "FAIL") or "FAIL"
+        )
+        template2_visual_source_path = paths["template2_all_valid_timetable"]
         submission_ready_programmes = {
             str(row.get("Canonical programme-year"))
             for row in template2_validation.programme_rows
@@ -768,12 +789,8 @@ def run_timetable_pipeline(
             quarantined_requirements,
             programme_rows,
             template2_ready=template2_validation.ready,
-            qualifying_programme_years=int(
-                template2_validation.summary.get("qualifying submission-ready programme-years", 0) or 0
-            ),
-            required_programme_years=int(
-                template2_validation.summary.get("required minimum programme-year schedules", 20) or 20
-            ),
+            qualifying_programme_years=qualifying_programme_years,
+            required_programme_years=required_programme_years,
             submission_ready_programmes=submission_ready_programmes,
             search_failure_occurrences=approval_search_failures,
         )
@@ -824,7 +841,7 @@ def run_timetable_pipeline(
             tutor_path=paths["tutor_visuals"],
             room_path=paths["room_visuals"],
             validation_path=paths["visualisation_validation"],
-            template2_source_path=paths["submission_ready_timetable"],
+            template2_source_path=template2_visual_source_path,
             template2_visual_path=paths["template2_visuals"],
         )
     except Exception as exc:  # pragma: no cover - keeps official timetable outputs intact
@@ -918,4 +935,7 @@ def run_timetable_pipeline(
         strict_upload_status=strict_upload_status,
         full_scope_upload_status=full_scope_upload_status,
         open_resolution_items=open_resolution_items,
+        qualifying_programme_years=qualifying_programme_years,
+        required_programme_years=required_programme_years,
+        template2_readiness_status=template2_readiness_status,
     )
