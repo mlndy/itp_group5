@@ -26,7 +26,6 @@ EXCLUDED_DIR_NAMES = {
     "dist",
     "final_verification",
     "presentation_assets",
-    "tests",
     ".vscode",
     ".idea",
 }
@@ -47,6 +46,7 @@ RELEASE_FILES = {
     "README.md",
     "DEMO.md",
     "FINAL_RESULTS.md",
+    "pytest.ini",
     "requirements.txt",
     "validate_release.py",
     "scripts/build_clean_release.py",
@@ -66,6 +66,7 @@ RELEASE_DIRS = {
     "timetable_scheduler/generator",
     "timetable_scheduler/optimiser",
     "timetable_scheduler/output",
+    "timetable_scheduler/tests",
     "timetable_scheduler/ui",
 }
 REQUIRED_PATHS = RELEASE_FILES | RELEASE_DIRS

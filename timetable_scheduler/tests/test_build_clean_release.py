@@ -32,6 +32,7 @@ def create_required_release_tree(root: Path) -> None:
         "README.md",
         "DEMO.md",
         "FINAL_RESULTS.md",
+        "pytest.ini",
         "requirements.txt",
         "validate_release.py",
         "scripts/build_clean_release.py",
@@ -48,6 +49,7 @@ def create_required_release_tree(root: Path) -> None:
         "timetable_scheduler/generator/scheduler.py",
         "timetable_scheduler/optimiser/local_search.py",
         "timetable_scheduler/output/exporter.py",
+        "timetable_scheduler/tests/test_placeholder.py",
         "timetable_scheduler/ui/app.py",
         "Data/Common Modules(Sheet1).csv",
         "Data/Requirements_ENG/2510_DSC.xlsx",
@@ -95,7 +97,6 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
         ".codex/config.json",
         "presentation_assets/timetable.png",
         "extracted_v110_smoke_20260627/README.md",
-        "timetable_scheduler/tests/test_placeholder.py",
         "AI_USAGE_LOG.md",
         "AI_ASSISTANCE_STATEMENT.md",
         "PRESENTATION_EVIDENCE.md",
@@ -114,7 +115,8 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
     assert "Data/Upload template_System (Template 2).xlsx" in names
     assert "timetable_scheduler/ui/app.py" in names
     assert "timetable_scheduler/output/exporter.py" in names
-    assert "timetable_scheduler/tests/test_placeholder.py" not in names
+    assert "pytest.ini" in names
+    assert "timetable_scheduler/tests/test_placeholder.py" in names
     assert "AI_USAGE_LOG.md" not in names
     assert "AI_ASSISTANCE_STATEMENT.md" not in names
     assert "PRESENTATION_EVIDENCE.md" not in names

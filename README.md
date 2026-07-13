@@ -178,7 +178,7 @@ Build a clean source package with:
 .\.venv\Scripts\python.exe scripts\build_clean_release.py
 ```
 
-The package contains only runtime code, authoritative input data, setup/demo guidance and release-validation entry points. It excludes tests, Git history, environments, caches, generated workbooks, report/presentation assets and legacy input mirrors.
+The package contains runtime code, authoritative input data, setup/demo guidance, automated tests and release-validation entry points. It excludes Git history, environments, caches, generated workbooks, report/presentation assets and legacy input mirrors.
 
 ## Repository Layout
 
