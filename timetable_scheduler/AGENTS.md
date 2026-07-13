@@ -10,7 +10,7 @@ The system accepts consolidated scheduling requirements, validates and quarantin
 
 The current isolated Engineering run is `20260711_213010_ca078c`.
 
-- Automated tests: `339 passed`
+- Automated tests: `344 passed`
 - Known openpyxl data-validation warnings: `80`
 - Final release validation: `PASS`
 - Recorded teaching occurrences: `3670`
@@ -123,12 +123,10 @@ Preserve these evidence outputs:
 
 ## Documentation And AI Use
 
-- Preserve `AI_USAGE_LOG.md` and `AI_ASSISTANCE_STATEMENT.md`.
-- Present AI as implementation, debugging, testing and documentation support under Group 5 review.
-- Group 5 owns the requirements, architecture, decisions and final submission.
+- Keep assessment discussion, presentation material and AI-use disclosure in the submitted report, not as standalone repository or release-package files.
+- Repository documentation should be limited to prototype operation, verified results and developer guidance.
 - Do not invent or manually adjust verified metrics.
-- The current report PDF contains superseded release metrics; use the correction map in `REPORT_EVIDENCE.md` and the amended PDF until the editable report source is updated.
-- Report, slides, poster and demo material must use the same current validation record.
+- The report, slides, poster and demo material must use the same current validation record.
 
 ## Commands
 
