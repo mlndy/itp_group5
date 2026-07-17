@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from config import DEFAULT_TEMPLATE2_FILE
 from data.models import Assignment, Course, Room, TimeSlot
-from engine.programme_year import canonical_programme_year, canonical_programme_year_from_source
+from engine.programme_year import canonical_programme_year, canonical_programme_year_from_source, normalise_group_id
 from output.exporter import assignment_to_row, export_schedule
 from output.submission_validator import (
     build_template2_exclusion_audit_rows,
@@ -96,6 +96,9 @@ def test_template2_year_normalisation_preserves_later_years() -> None:
     assert canonical_programme_year("MEC Yr 2 -Design-") == "MEC/Y2"
     assert canonical_programme_year("EPE Y1 - 80 pax") == ""
     assert canonical_programme_year("EEE and ISE CBE/Yr 1") == ""
+    assert normalise_group_id("EPE Y1 - 80 pax/P1 - EPE") == "EPE/Y1/P1 - EPE"
+    assert normalise_group_id("EPE/Y1/P2") == "EPE/Y1/P2"
+    assert normalise_group_id("YR1/2/3") == "YR1/2/3"
 
 
 def test_source_file_evidence_recovers_mets_cohort_year() -> None:
@@ -275,6 +278,90 @@ def test_all_valid_export_keeps_valid_rows_from_incomplete_programme_year(tmp_pa
     assert len(rows) == 1
     assert rows[0]["Module"] == "ENG0001"
     assert rows[0]["Group"] == "ENG/YR 2"
+
+
+def test_all_valid_export_collates_identical_recurring_weeks(tmp_path: Path) -> None:
+    """The scheduler-facing Template 2 review file should avoid repeated weekly rows."""
+    course = make_course(1, teaching_weeks=[1, 2])
+    assignments = [
+        Assignment(course, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", week))
+        for week in (1, 2)
+    ]
+    output = tmp_path / "all_valid.xlsx"
+
+    export_all_valid_scheduled_schedule(
+        assignments,
+        output,
+        template2_path=DEFAULT_TEMPLATE2_FILE,
+        rooms=[Room("R1", 100, "physical")],
+    )
+
+    rows = _timetable_rows(output)
+    assert len(rows) == 1
+    assert rows[0]["Tri Week"] == "1,2"
+
+
+def test_aggregated_template2_rows_reconcile_every_teaching_week(tmp_path: Path) -> None:
+    """One saved recurring row must reconcile to each represented occurrence."""
+    course = make_course(1, teaching_weeks=[1, 2])
+    assignments = [
+        Assignment(course, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", week))
+        for week in (1, 2)
+    ]
+    output = tmp_path / "aggregated.xlsx"
+    export_schedule(
+        assignments,
+        output,
+        template2_path=DEFAULT_TEMPLATE2_FILE,
+        aggregate_teaching_weeks=True,
+    )
+
+    result = validate_template2_submission(
+        output,
+        [course],
+        [],
+        assignments,
+        [Room("R1", 100, "physical")],
+        DEFAULT_TEMPLATE2_FILE,
+    )
+
+    assert [row["Status"] for row in result.source_reconciliation_rows] == [
+        "Saved in submission workbook",
+        "Saved in submission workbook",
+    ]
+    assert result.summary["Actual saved Template 2 rows"] == 1
+    assert result.summary["Template 2 teaching occurrences"] == 2
+
+
+def test_duplicate_validation_detects_overlapping_collated_week_lists(tmp_path: Path) -> None:
+    """Two compact rows must not represent the same placement in the same week."""
+    first = make_course(1, teaching_weeks=[1, 2], remarks="First source row")
+    second = make_course(1, teaching_weeks=[2, 3], remarks="Second source row")
+    assignments = [
+        Assignment(first, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", week))
+        for week in (1, 2)
+    ] + [
+        Assignment(second, Room("R1", 100, "physical"), TimeSlot("Monday", "09:00", week))
+        for week in (2, 3)
+    ]
+    output = tmp_path / "overlapping_weeks.xlsx"
+    export_schedule(
+        assignments,
+        output,
+        template2_path=DEFAULT_TEMPLATE2_FILE,
+        aggregate_teaching_weeks=True,
+    )
+
+    result = validate_template2_submission(
+        output,
+        [first, second],
+        [],
+        assignments,
+        [Room("R1", 100, "physical")],
+        DEFAULT_TEMPLATE2_FILE,
+    )
+
+    assert any(row["Tri Week"] == "2" for row in result.duplicate_rows)
 
 
 def test_strict_export_excludes_valid_rows_from_incomplete_programme_year(tmp_path: Path) -> None:

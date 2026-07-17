@@ -23,7 +23,7 @@ from config import (
 )
 from data.loader import CommonModuleRule, KNOWN_PROGRAMME_CODES, load_common_module_rules
 from data.models import Assignment, Course, Room, TimeSlot
-from engine.constraint_checker import check_hard_constraints, course_groups, is_online_course, occupied_start_times, room_is_exclusive
+from engine.constraint_checker import check_hard_constraints, course_groups, course_staff_keys, is_online_course, occupied_start_times, room_is_exclusive
 from engine.remarks_interpreter import (
     RemarkRequirements,
     assignment_rooms,
@@ -39,6 +39,11 @@ from engine.programme_year import canonical_programme_year_from_source
 MAX_CANDIDATE_PATTERN_LIMIT_REASON = "Stopped after max candidate pattern limit for Engineering demo run"
 
 
+def _resource_key(value: object) -> str:
+    """Return a conservative case-and-whitespace-insensitive resource key."""
+    return " ".join(str(value or "").split()).casefold()
+
+
 @dataclass(slots=True)
 class ScheduleIndex:
     """Fast lookup tables for occupied room, tutor, and group slots."""
@@ -46,6 +51,7 @@ class ScheduleIndex:
     room_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
     staff_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
     group_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
+    group_parent_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
     group_lunch_blocks: dict[tuple[int, str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
 
     def add(self, assignment: Assignment) -> None:
@@ -60,12 +66,14 @@ class ScheduleIndex:
         for block in occupied:
             for room in assignment_rooms(assignment):
                 if room_is_exclusive(room):
-                    self.room_slots.add((week, day, block, room.room_id))
-            for staff_id in assignment.course.staff_ids:
-                if staff_id:
-                    self.staff_slots.add((week, day, block, staff_id))
+                    self.room_slots.add((week, day, block, _resource_key(room.room_id)))
+            for staff_key in course_staff_keys(assignment.course):
+                self.staff_slots.add((week, day, block, staff_key))
             for group in course_groups(assignment.course):
                 self.group_slots.add((week, day, block, group))
+                if "/" in group:
+                    parent = group.rsplit("/", 1)[0]
+                    self.group_parent_slots.add((week, day, block, parent))
 
         for group in course_groups(assignment.course):
             self.group_lunch_blocks.setdefault((week, day, group), set()).update(
@@ -78,6 +86,7 @@ class ScheduleIndex:
             room_slots=set(self.room_slots),
             staff_slots=set(self.staff_slots),
             group_slots=set(self.group_slots),
+            group_parent_slots=set(self.group_parent_slots),
             group_lunch_blocks={key: set(value) for key, value in self.group_lunch_blocks.items()},
         )
 
@@ -525,19 +534,27 @@ def _candidate_precheck(candidate: Assignment, index: ScheduleIndex) -> list[str
         if not room_is_exclusive(room):
             continue
         for block in occupied:
-            if (week, day, block, room.room_id) in index.room_slots:
+            if (week, day, block, _resource_key(room.room_id)) in index.room_slots:
                 violations.append("Room clash")
                 break
         if violations:
             break
-    for staff_id in candidate.course.staff_ids:
-        if not staff_id:
-            continue
-        if any((week, day, block, staff_id) in index.staff_slots for block in occupied):
+    for staff_key in course_staff_keys(candidate.course):
+        if any((week, day, block, staff_key) in index.staff_slots for block in occupied):
             violations.append("Staff clash")
             break
     for group in groups:
-        if any((week, day, block, group) in index.group_slots for block in occupied):
+        ancestors = []
+        current = group
+        while "/" in current:
+            current = current.rsplit("/", 1)[0]
+            ancestors.append(current)
+        if any(
+            (week, day, block, group) in index.group_slots
+            or any((week, day, block, ancestor) in index.group_slots for ancestor in ancestors)
+            or (week, day, block, group) in index.group_parent_slots
+            for block in occupied
+        ):
             violations.append("Student group clash")
             break
 

@@ -30,6 +30,7 @@ def create_required_release_tree(root: Path) -> None:
     """Create the minimum required files for a release ZIP test."""
     for path in [
         "README.md",
+        "RUN_FROM_ZIP.md",
         "DEMO.md",
         "FINAL_RESULTS.md",
         "pytest.ini",
@@ -111,6 +112,7 @@ def test_clean_release_zip_excludes_runtime_and_development_folders(tmp_path: Pa
         names = archive.namelist()
 
     assert "README.md" in names
+    assert "RUN_FROM_ZIP.md" in names
     assert "Data/Requirements_ENG/2510_DSC.xlsx" in names
     assert "Data/Upload template_System (Template 2).xlsx" in names
     assert "timetable_scheduler/ui/app.py" in names

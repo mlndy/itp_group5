@@ -46,12 +46,125 @@ def test_preflight_detects_invalid_room_capacity() -> None:
     assert any(issue["issue"] == "Room capacity is not positive" for issue in issues)
 
 
+def test_preflight_quarantines_missing_programme_year() -> None:
+    """Demand without a student identity must not enter scheduling."""
+    course = make_course(prog_yr="", source_file="input.xlsx", source_sheet="Module", source_row=4)
+
+    valid, quarantined, _issues = partition_preflight_courses(
+        [course],
+        [Room("R1", 100, "physical")],
+        [],
+    )
+
+    assert valid == []
+    assert quarantined[0].issue_codes == ("MISSING_PROGRAMME_YEAR",)
+
+
+def test_preflight_quarantines_missing_tutor_identity() -> None:
+    """Demand without a tutor ID or name cannot be clash-checked safely."""
+    course = make_course(staff_ids=[], staff_names=[])
+
+    valid, quarantined, _issues = partition_preflight_courses(
+        [course],
+        [Room("R1", 100, "physical")],
+        [],
+    )
+
+    assert valid == []
+    assert quarantined[0].issue_codes == ("MISSING_STAFF_IDENTITY",)
+
+
+def test_preflight_detects_duplicate_room_ids_conservatively() -> None:
+    """Case and whitespace variants cannot represent separate room resources."""
+    issues = validate_rooms([Room("R1", 50, "physical"), Room(" r1 ", 50, "physical")])
+
+    assert any(issue["issue_code"] == "DUPLICATE_ROOM_ID" for issue in issues)
+
+
+def test_preflight_reports_noncanonical_programme_year_format() -> None:
+    """Compact programme/year labels should be reported before scheduling."""
+    issues = validate_courses(
+        [make_course(prog_yr="EPE/1")],
+        [Room("R1", 100, "physical")],
+    )
+
+    issue = next(issue for issue in issues if issue["issue_code"] == "PROGRAMME_YEAR_FORMAT_NORMALISED")
+    assert "EPE/Y1" in issue["issue"]
+    assert issue["disposition"] == "warning"
+
+
+def test_preflight_reports_noncanonical_group_label() -> None:
+    """Group aliases are reported without changing the source value."""
+    issues = validate_courses(
+        [make_course(prog_yr="EPE/Y1", group_ids=["EPE Y1 - 80 pax/P1 - EPE"])],
+        [Room("R1", 100, "physical")],
+    )
+
+    issue = next(issue for issue in issues if issue["issue_code"] == "GROUP_ID_FORMAT_NORMALISED")
+    assert "EPE/Y1/P1 - EPE" in issue["issue"]
+    assert issue["disposition"] == "warning"
+
+
+def test_preflight_reports_group_programme_year_mismatch() -> None:
+    """A group from another programme/year must be reviewed before scheduling."""
+    issues = validate_courses(
+        [make_course(prog_yr="EPE/Y1", group_ids=["SBE/Y1"])],
+        [Room("R1", 100, "physical")],
+    )
+
+    issue = next(issue for issue in issues if issue["issue_code"] == "GROUP_ID_PROGRAMME_YEAR_MISMATCH")
+    assert issue["disposition"] == "quarantine"
+
+
+def test_preflight_reports_and_expands_unambiguous_all_year_group() -> None:
+    """All-year shorthand is accepted only when programme evidence is clear."""
+    issues = validate_courses(
+        [make_course(module_code="DSC3002A", prog_yr="YR1/2/3", group_ids=["YR1/2/3"])],
+        [Room("R1", 300, "physical")],
+    )
+
+    assert any(issue["issue_code"] == "ALL_YEARS_GROUP_EXPANDED" for issue in issues)
+    assert not any(issue["issue_code"] == "AMBIGUOUS_GROUP_IDENTITY" for issue in issues)
+
+
+def test_preflight_expands_explicit_shared_programme_label() -> None:
+    """Explicit multi-programme labels should reserve every listed cohort."""
+    issues = validate_courses(
+        [
+            make_course(
+                module_code="ENG1103",
+                prog_yr="EEE and ISE CBE/Yr 1",
+                group_ids=["EEE and ISE CBE/Yr 1"],
+            )
+        ],
+        [Room("R1", 200, "physical")],
+    )
+
+    assert any(issue["issue_code"] == "SHARED_GROUP_EXPANDED" for issue in issues)
+    assert not any(issue["issue_code"] == "AMBIGUOUS_GROUP_IDENTITY" for issue in issues)
+
+
 def test_run_preflight_combines_course_and_room_checks() -> None:
     """The combined preflight runner should include course and room issues."""
     issues = run_preflight_checks([make_course(class_size=-1)], [Room("R1", 0, "unknown")])
 
     entity_types = {issue["entity_type"] for issue in issues}
     assert {"course", "room"} <= entity_types
+
+
+def test_preflight_flags_possible_staff_spelling_variant_without_merging() -> None:
+    """Near-identical tutor names should be reviewed rather than assumed equal."""
+    issues = run_preflight_checks(
+        [
+            make_course(module_code="ENG1001", staff_ids=["Tan Rui Zhen"]),
+            make_course(module_code="ENG1002", staff_ids=["Tan Rui Zen"]),
+        ],
+        [Room("R1", 100, "physical")],
+    )
+
+    issue = next(issue for issue in issues if issue["issue_code"] == "POSSIBLE_STAFF_IDENTITY_VARIANT")
+    assert "has not merged" in issue["recommendation"]
+    assert issue["disposition"] == "warning"
 
 
 def test_invalid_course_is_quarantined_before_scheduling() -> None:

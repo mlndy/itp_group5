@@ -150,6 +150,34 @@ def test_submission_ready_export_can_aggregate_identical_weekly_rows(tmp_path: P
     assert rows[0]["Tri Week"] == "1,2"
     assert rows[1]["Day"] == "Tue"
     assert rows[1]["Tri Week"] == "3"
+    assert workbook["Timetable"].freeze_panes == "A2"
+    assert workbook["Timetable"].auto_filter.ref == "A1:AE3"
+
+
+def test_week_aggregation_preserves_rows_with_different_remarks(tmp_path: Path, monkeypatch) -> None:
+    """Only the teaching week may differ when recurring rows are combined."""
+    monkeypatch.setattr(exporter, "DEFAULT_TEMPLATE2_FILE", DEFAULT_TEMPLATE2_FILE)
+    room = Room("PGB-LT-01", 120, "physical")
+    assignments = [
+        Assignment(
+            course=make_course(group_ids=["ENG/YR 1"], remarks="Record this session"),
+            room=room,
+            timeslot=TimeSlot("Monday", "09:00", 1),
+        ),
+        Assignment(
+            course=make_course(group_ids=["ENG/YR 1"], remarks="Bring laboratory kit"),
+            room=room,
+            timeslot=TimeSlot("Monday", "09:00", 2),
+        ),
+    ]
+    output = tmp_path / "different_remarks.xlsx"
+
+    export_schedule(assignments, output, aggregate_teaching_weeks=True)
+
+    workbook = load_workbook(output, read_only=True, data_only=True)
+    rows = [row for row in workbook["Timetable"].iter_rows(min_row=2, values_only=True) if any(row)]
+    workbook.close()
+    assert len(rows) == 2
 
 
 def test_unscheduled_assignment_keeps_room1_blank(tmp_path: Path, monkeypatch) -> None:

@@ -4,7 +4,7 @@ A local Python prototype that converts consolidated SIT Engineering Cluster requ
 
 | Release check | Result |
 | --- | ---: |
-| Automated tests | `339 passed` |
+| Automated tests | `344 passed` |
 | Scheduled hard violations | `0` |
 | Schedulable-demand coverage | `97.35%` |
 | Template 2 readiness | `PASS` |
@@ -44,6 +44,8 @@ The scheduler never improves coverage by accepting a hard violation. Invalid, am
 - Separates validated partial-output approval from full Engineering-cluster upload approval.
 
 ## Quick Start
+
+If you received the release ZIP, start with [`RUN_FROM_ZIP.md`](RUN_FROM_ZIP.md).
 
 Run from Windows PowerShell at the repository root:
 

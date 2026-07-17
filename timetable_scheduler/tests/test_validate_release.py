@@ -163,12 +163,14 @@ def _create_template2_submission(
         workbook.create_sheet(sheet_name)
     sheet.append(validate_release.OFFICIAL_TIMETABLE_COLUMNS)
     group_index = validate_release.OFFICIAL_TIMETABLE_COLUMNS.index("Group")
+    week_index = validate_release.OFFICIAL_TIMETABLE_COLUMNS.index("Tri Week")
     for index in range(row_count):
         programme_year = f"P{index % ready_count:02d}/Y1"
         row = [""] * len(validate_release.OFFICIAL_TIMETABLE_COLUMNS)
         row[0] = "ENG1001"
         row[1] = "LEC"
         row[group_index] = programme_year
+        row[week_index] = 1
         sheet.append(row)
     path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(path)
@@ -467,6 +469,17 @@ def test_visual_companion_must_match_all_valid_review_workbook(tmp_path: Path) -
 
     assert not result.passed
     assert any("all-valid review workbook" in failure for failure in result.failures)
+
+
+def test_release_validator_counts_collated_template2_teaching_weeks() -> None:
+    """Compact Template 2 rows must retain their full occurrence count."""
+    workbook = Workbook()
+    sheet = _replace_default_sheet(workbook, "Timetable")
+    sheet.append(["Module", "Tri Week"])
+    sheet.append(["ENG1001", "1,2,3"])
+    sheet.append(["ENG1002", "4-6"])
+
+    assert validate_release._saved_template2_occurrence_count(workbook) == 6
 
 
 def test_run_dir_resolution_uses_one_complete_evidence_folder(tmp_path: Path) -> None:
