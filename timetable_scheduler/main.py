@@ -136,6 +136,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Disable deterministic remarks processing for regression comparison",
     )
+    parser.add_argument(
+        "--skip-remarks-comparison",
+        action="store_true",
+        help="Skip the second Engineering baseline run while keeping remarks enabled in the timetable",
+    )
     return parser.parse_args(argv)
 
 
@@ -251,6 +256,7 @@ def _run_metadata(args: argparse.Namespace) -> dict[str, object]:
         "progress_interval": args.progress_interval,
         "audit_demand_metrics": args.audit_demand_metrics,
         "remark_interpretation_enabled": not args.disable_remark_interpretation,
+        "skip_remarks_comparison": args.skip_remarks_comparison,
     }
 
 
@@ -454,6 +460,7 @@ def export_outputs(
         timetable_path,
         template2_path=template2_path,
         enable_remark_interpretation=enable_remark_interpretation,
+        aggregate_teaching_weeks=True,
     )
     export_violations(
         assignments,
@@ -467,6 +474,7 @@ def export_outputs(
             OUTPUT_DIR / "final_timetable.xlsx",
             template2_path=template2_path,
             enable_remark_interpretation=enable_remark_interpretation,
+            aggregate_teaching_weeks=True,
         )
         export_violations(
             assignments,
@@ -712,7 +720,7 @@ def main() -> None:
         _print_demand_audit(demand_courses, final_schedule, input_course_records=len(courses))
 
     remarks_comparison_path = None
-    if args.scope == "eng" and not args.disable_remark_interpretation:
+    if args.scope == "eng" and not args.disable_remark_interpretation and not args.skip_remarks_comparison:
         print("\nGenerating remarks baseline comparison...")
         baseline_schedule = generate_schedule(
             schedule_courses,

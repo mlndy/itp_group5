@@ -57,7 +57,7 @@ def _annotated_snapshot(
 
 
 def _remark_text(assignment: Assignment) -> str | None:
-    """Compose a readable remark for Template 2 output."""
+    """Compose a source-facing remark while diagnostics remain in reports."""
     parts: list[str] = []
     if assignment.course.remarks:
         parts.append(assignment.course.remarks)
@@ -67,10 +67,6 @@ def _remark_text(assignment: Assignment) -> str | None:
         parts.append(f"Assigned rooms: {assignment_room_ids(assignment)}")
     if assignment.room is None or assignment.timeslot is None:
         parts.append("Unscheduled assignment")
-    if assignment.hard_violations:
-        parts.append("Hard: " + "; ".join(assignment.hard_violations))
-    if assignment.soft_violations:
-        parts.append("Soft: " + "; ".join(assignment.soft_violations))
     return " | ".join(parts) if parts else None
 
 
@@ -165,7 +161,7 @@ def _aggregate_template_rows(rows: list[dict[str, object]]) -> list[dict[str, ob
     """Combine identical Template 2 placements by teaching week only."""
     grouped: dict[tuple[tuple[str, object], ...], dict[str, object]] = {}
     week_values: dict[tuple[tuple[str, object], ...], list[object]] = defaultdict(list)
-    excluded_from_key = {"Tri Week", "Remark", "Status"}
+    excluded_from_key = {"Tri Week", "Status"}
     for row in rows:
         key = tuple(sorted((name, value) for name, value in row.items() if name not in excluded_from_key))
         grouped.setdefault(key, dict(row))
@@ -205,6 +201,10 @@ def _write_template_timetable_sheet(
             occurrence = header_counts[header]
             header_counts[header] += 1
             sheet.cell(row=row_index, column=column_index, value=_template_cell_value(header, occurrence, row_values))
+    sheet.freeze_panes = "A2"
+    if headers:
+        last_column = get_column_letter(len(headers))
+        sheet.auto_filter.ref = f"A1:{last_column}{max(len(rows) + 1, 1)}"
 
 
 def assignment_to_row(assignment: Assignment) -> dict[str, object]:

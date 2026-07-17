@@ -148,7 +148,7 @@ def export_all_valid_scheduled_schedule(
         output_path,
         template2_path=template2_path,
         enable_remark_interpretation=enable_remark_interpretation,
-        aggregate_teaching_weeks=False,
+        aggregate_teaching_weeks=True,
     )
 
 
@@ -295,10 +295,11 @@ def _duplicate_rows(rows: list[dict[str, object]]) -> list[dict[str, object]]:
             row.get("Group"),
             row.get("Day"),
             row.get("Start"),
-            row.get("Tri Week"),
+            week,
             row.get("Room1"),
         )
         for row in rows
+        for week in _tri_week_values(row.get("Tri Week"))
     ]
     counts = Counter(keys)
     return [
@@ -337,6 +338,11 @@ def _saved_programme_year_counts(
         if programme_year:
             counts[programme_year] += 1
     return counts
+
+
+def _saved_teaching_occurrence_count(rows: list[dict[str, object]]) -> int:
+    """Count represented teaching weeks across collated Template 2 rows."""
+    return sum(len(_tri_week_values(row.get("Tri Week"))) for row in rows)
 
 
 def _saved_workbook_verification_rows(
@@ -381,7 +387,23 @@ def _template2_assignment_id(assignment: Assignment) -> tuple[object, ...]:
     )
 
 
-def _template2_row_id(row: dict[str, object]) -> tuple[object, ...]:
+def _tri_week_values(value: object) -> tuple[str, ...]:
+    """Expand a Template 2 week list into individual numeric week values."""
+    text = str(value or "").strip()
+    weeks: list[int] = []
+    for token in re.split(r"\s*[,;/]\s*", text):
+        range_match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", token)
+        if range_match:
+            start, end = (int(part) for part in range_match.groups())
+            weeks.extend(range(min(start, end), max(start, end) + 1))
+        elif token.isdigit():
+            weeks.append(int(token))
+    if weeks:
+        return tuple(str(week) for week in sorted(set(weeks)))
+    return (text,) if text else tuple()
+
+
+def _template2_row_id(row: dict[str, object], week: str | None = None) -> tuple[object, ...]:
     """Return a saved-row identity for source-to-output reconciliation."""
     return (
         row.get("Module"),
@@ -389,7 +411,7 @@ def _template2_row_id(row: dict[str, object]) -> tuple[object, ...]:
         row.get("Group"),
         row.get("Day"),
         row.get("Start"),
-        str(row.get("Tri Week") or ""),
+        week if week is not None else str(row.get("Tri Week") or ""),
         row.get("Room1"),
     )
 
@@ -620,7 +642,8 @@ def _row_level_reconciliation(
     saved_index: dict[tuple[object, ...], list[dict[str, object]]] = defaultdict(list)
     for row in submission_rows:
         if int(row.get("_row") or 0) not in saved_row_numbers:
-            saved_index[_template2_row_id(row)].append(row)
+            for week in _tri_week_values(row.get("Tri Week")):
+                saved_index[_template2_row_id(row, week)].append(row)
 
     rows: list[dict[str, object]] = []
     for assignment in assignments:
@@ -804,6 +827,8 @@ def validate_template2_submission(
         "Template 2 output rows": len(rows),
         "Actual saved Template 2 rows": len(rows),
         "All-valid Template 2 rows": len(all_valid_rows),
+        "Template 2 teaching occurrences": _saved_teaching_occurrence_count(rows),
+        "All-valid Template 2 teaching occurrences": _saved_teaching_occurrence_count(all_valid_rows),
         "rows with missing required fields": sum(1 for row in invalid_rows if "Missing" in row["Issues"]),
         "rows with mapping errors": len(invalid_rows),
         "distinct programme-year schedules": actual_saved_programmes,

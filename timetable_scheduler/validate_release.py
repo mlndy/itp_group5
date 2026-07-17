@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,7 +47,9 @@ EXPECTED_SCHEDULED_OCCURRENCES = 3267
 EXPECTED_SEARCH_FAILURE_OCCURRENCES = 89
 EXPECTED_SCHEDULED_HARD_VIOLATIONS = 0
 EXPECTED_TEMPLATE2_SUBMISSION_ROWS = 195
+# Historical all-valid files used one physical row per teaching occurrence.
 EXPECTED_ALL_VALID_TEMPLATE2_ROWS = 3039
+EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES = 3039
 MIN_SUBMISSION_READY_PROGRAMME_YEARS = 20
 EXPECTED_FIXED_SOURCE_ROWS = 250
 EXPECTED_FIXED_SOURCE_OCCURRENCES = 834
@@ -549,6 +552,7 @@ def _check_template2_validation(workbook: Workbook, failures: list[str]) -> None
     mapping_errors = summary.get("rows with mapping errors")
     saved_rows = summary.get("Actual saved Template 2 rows", summary.get("Template 2 output rows"))
     all_valid_rows = summary.get("All-valid Template 2 rows")
+    all_valid_occurrences = summary.get("All-valid Template 2 teaching occurrences", all_valid_rows)
     submission_ready = summary.get("submission-ready programme-year schedules")
     qualifying = summary.get("qualifying submission-ready programme-years")
     minimum_status = summary.get("minimum programme-year status")
@@ -557,7 +561,10 @@ def _check_template2_validation(workbook: Workbook, failures: list[str]) -> None
         "rows with missing required fields": (missing, 0),
         "rows with mapping errors": (mapping_errors, 0),
         "Actual saved Template 2 rows": (saved_rows, EXPECTED_TEMPLATE2_SUBMISSION_ROWS),
-        "All-valid Template 2 rows": (all_valid_rows, EXPECTED_ALL_VALID_TEMPLATE2_ROWS),
+        "All-valid Template 2 teaching occurrences": (
+            all_valid_occurrences,
+            EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES,
+        ),
     }
     for label, (actual, expected) in expected_values.items():
         if actual != expected:
@@ -604,6 +611,30 @@ def _saved_template2_row_metrics(workbook: Workbook) -> tuple[int, set[str]]:
         if programme_year:
             programme_years.add(programme_year)
     return row_count, programme_years
+
+
+def _saved_template2_occurrence_count(workbook: Workbook) -> int:
+    """Return teaching occurrences represented by collated Timetable rows."""
+    worksheet = workbook["Timetable"]
+    headers = [cell.value for cell in worksheet[1]]
+    if "Tri Week" not in headers:
+        return 0
+    week_index = headers.index("Tri Week")
+    count = 0
+    for values in worksheet.iter_rows(min_row=2, values_only=True):
+        if not any(value not in (None, "") for value in values):
+            continue
+        text = str(values[week_index] or "")
+        weeks: set[int] = set()
+        for token in re.split(r"\s*[,;/]\s*", text):
+            range_match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", token)
+            if range_match:
+                start, end = (int(part) for part in range_match.groups())
+                weeks.update(range(min(start, end), max(start, end) + 1))
+            elif token.isdigit():
+                weeks.add(int(token))
+        count += len(weeks)
+    return count
 
 
 def _qualifying_programme_years(workbook: Workbook) -> set[str]:
@@ -697,10 +728,11 @@ def _check_template2_visual_companion(
     if headers != OFFICIAL_TIMETABLE_COLUMNS:
         failures.append("Template2_With_Visuals.xlsx changed the official Timetable columns")
     row_count, programme_years = _saved_template2_row_metrics(workbook)
-    if row_count != EXPECTED_ALL_VALID_TEMPLATE2_ROWS:
+    occurrence_count = _saved_template2_occurrence_count(workbook)
+    if occurrence_count != EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES:
         failures.append(
-            f"Template2_With_Visuals.xlsx has {row_count} populated Timetable rows, "
-            f"expected {EXPECTED_ALL_VALID_TEMPLATE2_ROWS}"
+            f"Template2_With_Visuals.xlsx represents {occurrence_count} teaching occurrences, "
+            f"expected {EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES}"
         )
     if all_valid_workbook is not None and "Timetable" in all_valid_workbook.sheetnames:
         official_rows, official_programmes = _saved_template2_row_metrics(all_valid_workbook)
@@ -737,10 +769,14 @@ def _check_template2_reconciliation(workbook: Workbook, validation_workbook: Wor
             f"Template 2 reconciliation output rows is {reconciliation_summary.get('Template 2 output rows')}, "
             f"expected {EXPECTED_TEMPLATE2_SUBMISSION_ROWS}"
         )
-    if reconciliation_summary.get("All-valid Template 2 rows") != EXPECTED_ALL_VALID_TEMPLATE2_ROWS:
+    all_valid_occurrences = reconciliation_summary.get(
+        "All-valid Template 2 teaching occurrences",
+        reconciliation_summary.get("All-valid Template 2 rows"),
+    )
+    if all_valid_occurrences != EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES:
         failures.append(
-            f"Template 2 reconciliation all-valid rows is {reconciliation_summary.get('All-valid Template 2 rows')}, "
-            f"expected {EXPECTED_ALL_VALID_TEMPLATE2_ROWS}"
+            f"Template 2 reconciliation all-valid teaching occurrences is {all_valid_occurrences}, "
+            f"expected {EXPECTED_ALL_VALID_TEMPLATE2_OCCURRENCES}"
         )
     for metric in [
         "submission-ready programme-year schedules",

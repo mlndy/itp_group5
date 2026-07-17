@@ -35,6 +35,29 @@ def test_room_capacity_violation() -> None:
     assert any("capacity" in issue.lower() for issue in check_hard_constraints(assignment, []))
 
 
+def test_missing_room_id_is_a_hard_violation() -> None:
+    """A scheduled row cannot be exported without an assigned room identity."""
+    assignment = Assignment(
+        course=make_course(),
+        room=Room("", 100, "physical"),
+        timeslot=TimeSlot("Monday", "09:00", 1),
+    )
+
+    assert any("room id is missing" in issue.lower() for issue in check_hard_constraints(assignment, []))
+
+
+def test_same_room_cannot_satisfy_two_room_requirement_twice() -> None:
+    """Duplicate room aliases must not double-count available capacity."""
+    assignment = Assignment(
+        course=make_course(class_size=80),
+        room=Room("R1", 50, "physical"),
+        additional_rooms=(Room(" r1 ", 50, "physical"),),
+        timeslot=TimeSlot("Monday", "09:00", 1),
+    )
+
+    assert any("same room assigned" in issue.lower() for issue in check_hard_constraints(assignment, []))
+
+
 def test_online_requires_virtual_room() -> None:
     """Online activities must use virtual rooms."""
     assignment = Assignment(
@@ -110,6 +133,168 @@ def test_shared_virtual_room_still_blocks_same_student_group() -> None:
     )
 
     assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_student_group_clash_normalises_compact_programme_year_labels() -> None:
+    """Equivalent EPE/1 and EPE/Y1 labels must identify the same cohort."""
+    existing = [
+        Assignment(
+            course=make_course(
+                module_code="ENG1008",
+                delivery_mode="Online - Synchronous",
+                prog_yr="EDE/Y1 / EPE/Y1",
+                group_ids=["EDE/Y1", "EPE/Y1"],
+            ),
+            room=Room("ONLINE_ROOM", 9999, "virtual"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(
+            module_code="EPE1001",
+            delivery_mode="f2f",
+            prog_yr="EPE/1",
+            group_ids=["EPE/1"],
+        ),
+        room=Room("R1", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_student_subgroups_remain_distinct_after_programme_year_normalisation() -> None:
+    """Normalisation must not merge separate parallel subgroups."""
+    existing = [
+        Assignment(
+            course=make_course(group_ids=["EPE/Y1/P1"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(group_ids=["EPE/Y1/P2"]),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert not any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_parent_cohort_clashes_with_explicit_subgroup() -> None:
+    """A whole-cohort class must block each explicit subgroup at the same time."""
+    existing = [
+        Assignment(
+            course=make_course(group_ids=["EPE/Y1/P1"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(group_ids=["EPE/1"]),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_verbose_fixed_group_label_matches_parent_cohort() -> None:
+    """Descriptive fixed labels must still retain their programme/year parent."""
+    existing = [
+        Assignment(
+            course=make_course(group_ids=["EPE Y1 - 80 pax/P1 - EPE"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(group_ids=["EPE/Y1"]),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_all_year_shorthand_expands_when_module_evidence_is_unambiguous() -> None:
+    """A module labelled YR1/2/3 must block each evidenced programme year."""
+    existing = [
+        Assignment(
+            course=make_course(
+                module_code="DSC3002A",
+                prog_yr="YR1/2/3",
+                group_ids=["YR1/2/3"],
+            ),
+            room=Room("R1", 300, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(module_code="DSC1001", prog_yr="DSC/Y1", group_ids=["DSC/Y2"]),
+        room=Room("R2", 300, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_explicit_shared_programme_label_blocks_each_listed_cohort() -> None:
+    """A shared EEE/ISE Year 1 activity must reserve both cohorts."""
+    existing = [
+        Assignment(
+            course=make_course(
+                module_code="ENG1103",
+                prog_yr="EEE and ISE CBE/Yr 1",
+                group_ids=["EEE and ISE CBE/Yr 1"],
+            ),
+            room=Room("R1", 200, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(module_code="ISE1001", prog_yr="ISE/Y1", group_ids=["ISE/Y1"]),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("student group clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_staff_clash_normalises_case_and_spacing() -> None:
+    """Formatting differences in tutor identifiers must not hide a clash."""
+    existing = [
+        Assignment(
+            course=make_course(staff_ids=["Lee  Kwee Hiong"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(staff_ids=["LEE KWEE HIONG"], prog_yr="DSC/Y2"),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("staff clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
+
+
+def test_name_only_tutors_still_create_staff_clashes() -> None:
+    """Tutor names must remain enforceable when institutional IDs are missing."""
+    existing = [
+        Assignment(
+            course=make_course(staff_ids=[], staff_names=["Mark Teo Ching Leong"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Tuesday", "13:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(staff_ids=[], staff_names=["MARK  TEO CHING LEONG"], prog_yr="DSC/Y2"),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Tuesday", "13:00", 1),
+    )
+
+    assert any("staff clash" in issue.lower() for issue in check_hard_constraints(candidate, existing))
 
 
 def test_room_clash_violation() -> None:
@@ -445,6 +630,76 @@ def test_indexed_scheduler_still_prevents_group_clashes(monkeypatch) -> None:
     courses = [
         make_course(module_code="DSC4001", prog_yr="DSC/YR 1", staff_ids=["S001"]),
         make_course(module_code="DSC4002", prog_yr="DSC/YR 1", staff_ids=["S002"]),
+    ]
+    rooms = [Room("R1", 100, "physical"), Room("R2", 100, "physical")]
+
+    schedule = scheduler.generate_schedule(courses, rooms, allow_weekly_fallback=False)
+
+    scheduled = [item for item in schedule if item.room is not None and item.timeslot is not None]
+    assert len(scheduled) == 1
+
+
+def test_indexed_scheduler_prevents_compact_programme_year_group_clash(monkeypatch) -> None:
+    """The scheduler must block equivalent compact and canonical group labels."""
+    from generator import scheduler
+
+    monkeypatch.setattr(scheduler, "VALID_DAYS", ["Tuesday"])
+    monkeypatch.setattr(scheduler, "VALID_START_TIMES", ["13:00"])
+
+    courses = [
+        make_course(
+            module_code="ENG1008",
+            delivery_mode="Online - Synchronous",
+            prog_yr="EDE/Y1 / EPE/Y1",
+            group_ids=["EDE/Y1", "EPE/Y1"],
+            class_size=100,
+            staff_ids=["S001"],
+        ),
+        make_course(
+            module_code="EPE1001",
+            delivery_mode="f2f",
+            prog_yr="EPE/1",
+            group_ids=["EPE/1"],
+            class_size=30,
+            staff_ids=["S002"],
+        ),
+    ]
+    rooms = [Room("ONLINE_ROOM", 9999, "virtual"), Room("R1", 100, "physical")]
+
+    schedule = scheduler.generate_schedule(courses, rooms, allow_weekly_fallback=False)
+
+    scheduled = [item for item in schedule if item.room is not None and item.timeslot is not None]
+    assert len(scheduled) == 1
+
+
+def test_indexed_scheduler_blocks_parent_cohort_and_subgroup_clash(monkeypatch) -> None:
+    """The fast scheduler index must enforce parent/subgroup overlap semantics."""
+    from generator import scheduler
+
+    monkeypatch.setattr(scheduler, "VALID_DAYS", ["Tuesday"])
+    monkeypatch.setattr(scheduler, "VALID_START_TIMES", ["13:00"])
+
+    courses = [
+        make_course(module_code="EPE1001", group_ids=["EPE/Y1"], staff_ids=["S001"]),
+        make_course(module_code="EPE1002", group_ids=["EPE/Y1/P1"], staff_ids=["S002"]),
+    ]
+    rooms = [Room("R1", 100, "physical"), Room("R2", 100, "physical")]
+
+    schedule = scheduler.generate_schedule(courses, rooms, allow_weekly_fallback=False)
+
+    scheduled = [item for item in schedule if item.room is not None and item.timeslot is not None]
+    assert len(scheduled) == 1
+
+
+def test_indexed_scheduler_blocks_name_only_tutor_clash(monkeypatch) -> None:
+    """The fast index must enforce tutor names when IDs are unavailable."""
+    from generator import scheduler
+
+    monkeypatch.setattr(scheduler, "VALID_DAYS", ["Tuesday"])
+    monkeypatch.setattr(scheduler, "VALID_START_TIMES", ["13:00"])
+    courses = [
+        make_course(module_code="DSC3002A", staff_ids=[], staff_names=["Mark Teo"], group_ids=["DSC/Y1"]),
+        make_course(module_code="DSC3002B", staff_ids=[], staff_names=["MARK  TEO"], group_ids=["DSC/Y2"]),
     ]
     rooms = [Room("R1", 100, "physical"), Room("R2", 100, "physical")]
 

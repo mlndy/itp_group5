@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter, defaultdict
 
 import config
@@ -39,7 +40,9 @@ from config import (
     VALID_DAYS,
     ENABLE_REMARK_INTERPRETATION,
 )
+from data.loader import KNOWN_PROGRAMME_CODES
 from data.models import Assignment, Course, Room
+from engine.programme_year import normalise_group_id
 from engine.remarks_interpreter import (
     assignment_rooms,
     course_scheduling_requirements,
@@ -121,6 +124,21 @@ def assignment_delivery_mode(assignment: Assignment) -> str:
     return assignment.selected_delivery_mode or assignment.course.delivery_mode
 
 
+def _identity_key(value: object) -> str:
+    """Return a conservative case-and-whitespace-insensitive identity key."""
+    return " ".join(str(value or "").split()).casefold()
+
+
+def course_staff_keys(course: Course) -> set[str]:
+    """Return every usable tutor ID and name as a clash identity."""
+    return {
+        key
+        for value in [*course.staff_ids, *course.staff_names]
+        for key in [_identity_key(value)]
+        if key
+    }
+
+
 def is_physical_course(course: Course) -> bool:
     """Return True if a course needs a physical teaching room."""
     return not is_online_course(course)
@@ -142,7 +160,53 @@ def course_groups(course: Course) -> set[str]:
     groups = [group.strip() for group in course.group_ids if group and group.strip()]
     if not groups and course.prog_yr.strip():
         groups = [course.prog_yr.strip()]
-    return {group.lower() for group in groups}
+    expanded: set[str] = set()
+    for group in groups:
+        shared_groups = _explicit_shared_groups(group)
+        if shared_groups:
+            expanded.update(shared_groups)
+            continue
+        all_years = re.fullmatch(r"(?:Y|YR)\s*([1-9](?:\s*/\s*[1-9])+)", group.upper())
+        if all_years:
+            programme = _infer_programme_for_all_years(course)
+            if programme:
+                expanded.update(
+                    f"{programme}/Y{year}".casefold()
+                    for year in re.findall(r"[1-9]", all_years.group(1))
+                )
+                continue
+        expanded.add(normalise_group_id(group).casefold())
+    return expanded
+
+
+def _explicit_shared_groups(value: str) -> set[str]:
+    """Expand explicit multi-programme labels that provide one shared year."""
+    text = str(value or "").upper()
+    programmes = list(
+        dict.fromkeys(
+            token
+            for token in re.findall(r"[A-Z][A-Z0-9]*", text)
+            if token in KNOWN_PROGRAMME_CODES
+        )
+    )
+    years = set(re.findall(r"(?:YEAR|YR|Y|LEVEL|L)\s*([1-9])\b", text))
+    if len(programmes) < 2 or len(years) != 1:
+        return set()
+    year = next(iter(years))
+    return {f"{programme}/Y{year}".casefold() for programme in programmes}
+
+
+def _infer_programme_for_all_years(course: Course) -> str:
+    """Infer a programme only when module or source evidence is unambiguous."""
+    module_match = re.match(r"([A-Z]{2,5})\d", course.module_code.upper())
+    if module_match and module_match.group(1) in KNOWN_PROGRAMME_CODES:
+        return module_match.group(1)
+    source_codes = [
+        code
+        for code in KNOWN_PROGRAMME_CODES
+        if re.search(rf"(?<![A-Z]){re.escape(code)}(?![A-Z])", course.source_file.upper())
+    ]
+    return source_codes[0] if len(source_codes) == 1 else ""
 
 
 def _same_group(left: Course, right: Course) -> bool:
@@ -160,7 +224,7 @@ def _same_group(left: Course, right: Course) -> bool:
 
 def _staff_intersection(left: Course, right: Course) -> set[str]:
     """Return shared staff IDs between two courses."""
-    return set(left.staff_ids) & set(right.staff_ids)
+    return course_staff_keys(left) & course_staff_keys(right)
 
 
 def check_room_capacity(assignment: Assignment) -> list[str]:
@@ -168,6 +232,11 @@ def check_room_capacity(assignment: Assignment) -> list[str]:
     rooms = assignment_rooms(assignment)
     if not rooms:
         return ["No room assigned"]
+    room_keys = [_identity_key(room.room_id) for room in rooms]
+    if any(not room_key for room_key in room_keys):
+        return ["Room ID is missing"]
+    if len(room_keys) != len(set(room_keys)):
+        return ["Same room assigned more than once"]
     if any("capacity unavailable" in room.resource_type.casefold() for room in rooms):
         return []
     if any(room.room_type == "external" for room in rooms):
@@ -270,7 +339,7 @@ def check_room_clash(assignment: Assignment, existing: list[Assignment]) -> list
     for other in existing:
         other_rooms = [room for room in assignment_rooms(other) if room_is_exclusive(room)]
         for room in rooms:
-            if any(other_room.room_id == room.room_id for other_room in other_rooms) and assignments_overlap(assignment, other):
+            if any(_identity_key(other_room.room_id) == _identity_key(room.room_id) for other_room in other_rooms) and assignments_overlap(assignment, other):
                 return [f"Room clash with {other.course.module_code} {other.course.activity}"]
     return []
 
@@ -347,7 +416,7 @@ def check_remark_requirements_for_mode(
 
 def check_staff_clash(assignment: Assignment, existing: list[Assignment]) -> list[str]:
     """Check whether a tutor is double-booked."""
-    if not assignment.course.staff_ids:
+    if not course_staff_keys(assignment.course):
         return []
     for other in existing:
         shared_staff = _staff_intersection(assignment.course, other.course)
@@ -499,7 +568,11 @@ def _group_by_person_day(assignments: list[Assignment], by_staff: bool) -> dict[
     for assignment in assignments:
         if assignment.timeslot is None:
             continue
-        people = assignment.course.staff_ids if by_staff else sorted(course_groups(assignment.course))
+        people = (
+            sorted(course_staff_keys(assignment.course))
+            if by_staff
+            else sorted(course_groups(assignment.course))
+        )
         for person in people:
             if person:
                 grouped[(person, assignment.timeslot.week, assignment.timeslot.day)].append(assignment)
@@ -622,7 +695,7 @@ def check_programme_online_day_clustering(assignments: list[Assignment]) -> dict
     for assignment in assignments:
         if assignment.timeslot is None or not is_online_course(assignment.course):
             continue
-        programme = assignment.course.prog_yr.strip().lower()
+        programme = normalise_group_id(assignment.course.prog_yr).casefold()
         if programme:
             grouped[(programme, assignment.timeslot.week)].append(assignment)
 

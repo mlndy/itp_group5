@@ -77,6 +77,7 @@ def test_parse_args_accepts_demo_safety_controls() -> None:
             "--audit-demand-metrics",
             "--skip-preflight",
             "--disable-remark-interpretation",
+            "--skip-remarks-comparison",
         ]
     )
 
@@ -91,6 +92,36 @@ def test_parse_args_accepts_demo_safety_controls() -> None:
     assert args.audit_demand_metrics is True
     assert args.skip_preflight is True
     assert args.disable_remark_interpretation is True
+    assert args.skip_remarks_comparison is True
+
+
+def test_main_can_skip_only_remarks_comparison(monkeypatch, tmp_path) -> None:
+    """The primary remarks-aware timetable should run without a second baseline schedule."""
+    generated = [Assignment(course=make_course(), room=None, timeslot=None)]
+    calls: list[bool] = []
+    _stub_pipeline(monkeypatch, generated)
+    monkeypatch.setattr(app, "DEFAULT_FIXED_SESSION_FILE", tmp_path / "missing_fixed_sessions.xlsx")
+    monkeypatch.setattr(
+        app,
+        "generate_schedule",
+        lambda courses, rooms, **kwargs: calls.append(kwargs["enable_remark_interpretation"]) or generated,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "main.py",
+            "--scope",
+            "eng",
+            "--skip-optimisation",
+            "--skip-unscheduled-diagnostics",
+            "--skip-remarks-comparison",
+        ],
+    )
+
+    app.main()
+
+    assert calls == [True]
 
 
 def test_main_passes_demo_safety_controls_to_generate_schedule(monkeypatch, tmp_path) -> None:
@@ -157,6 +188,18 @@ def test_skip_unscheduled_diagnostics_does_not_break_pipeline(monkeypatch) -> No
     app.main()
 
     assert exported == {"assignments": generated, "scope": "dsc"}
+
+
+def test_export_outputs_collates_template2_teaching_weeks(monkeypatch, tmp_path) -> None:
+    """Every normal pipeline timetable should request recurring-week collation."""
+    captured: dict[str, object] = {}
+    assignment = Assignment(course=make_course(), room=None, timeslot=None)
+    monkeypatch.setattr(app, "export_schedule", lambda *args, **kwargs: captured.update(kwargs))
+    monkeypatch.setattr(app, "export_violations", lambda *args, **kwargs: None)
+
+    app.export_outputs([assignment], "eng", output_dir=tmp_path)
+
+    assert captured["aggregate_teaching_weeks"] is True
 
 
 def test_main_passes_max_diagnostic_assignments(monkeypatch) -> None:

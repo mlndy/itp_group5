@@ -11,6 +11,12 @@ SAFE_PROGRAMME_YEAR_DESCRIPTORS = {"ALL", "AEROSPACE", "CBWL", "DESIGN", "MECHAT
 PROGRAMME_YEAR_PATTERN = re.compile(
     r"(?P<programme>[A-Z][A-Z0-9]*)\s*(?:/|-|\s+)?\s*(?:YEAR|YR|Y)?\s*(?P<year>[1-9])\b"
 )
+GROUP_ID_PROGRAMME_YEAR_PATTERN = re.compile(
+    r"^(?P<programme>[A-Z][A-Z0-9]*)\s*(?:/|-|\s+)?\s*(?:(?:YEAR|YR|Y)\s*)?(?P<year>[1-9])(?P<suffix>/.*)?$"
+)
+GROUP_ID_PROGRAMME_YEAR_PREFIX_PATTERN = re.compile(
+    r"^(?P<programme>[A-Z][A-Z0-9]*)\s*(?:/|-|\s+)?\s*(?:(?:YEAR|YR|Y)\s*)?(?P<year>[1-9])\b"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +97,36 @@ def normalise_programme_year(value: object) -> str:
     text = text.replace(" / ", "/").replace(" /", "/").replace("/ ", "/")
     text = re.sub(r"\bY\s*([0-9])\b", r"Y\1", text)
     return text
+
+
+def normalise_group_id(value: object) -> str:
+    """Canonicalise a programme/year group while preserving subgroup suffixes."""
+    text = clean_programme_year_text(value)
+    if re.fullmatch(r"(?:Y|YR)\s*[1-9](?:\s*/\s*[1-9])+", text):
+        return text
+    match = GROUP_ID_PROGRAMME_YEAR_PATTERN.fullmatch(text)
+    if match and match.group("programme") not in {"P", "PART", "GROUP", "Y", "YR", "YEAR"}:
+        suffix = match.group("suffix") or ""
+        return f"{match.group('programme')}/Y{match.group('year')}{suffix}"
+
+    prefix = GROUP_ID_PROGRAMME_YEAR_PREFIX_PATTERN.match(text)
+    if not prefix or prefix.group("programme") in {"P", "PART", "GROUP", "Y", "YR", "YEAR"}:
+        return normalise_programme_year(value)
+
+    remainder = text[prefix.end() :].strip()
+    additional_programmes = [
+        candidate
+        for candidate in GROUP_ID_PROGRAMME_YEAR_PREFIX_PATTERN.finditer(remainder)
+        if candidate.group("programme") not in {"P", "PART", "GROUP", "Y", "YR", "YEAR"}
+    ]
+    if additional_programmes:
+        return normalise_programme_year(value)
+
+    subgroup = re.search(r"/\s*(?P<suffix>P(?:ART|GROUP)?\s*[0-9][^/,]*)", remainder)
+    suffix = ""
+    if subgroup:
+        suffix = "/" + re.sub(r"\s+", " ", subgroup.group("suffix")).strip(" -–—")
+    return f"{prefix.group('programme')}/Y{prefix.group('year')}{suffix}"
 
 
 def programme_year_report_value(value: object) -> str:

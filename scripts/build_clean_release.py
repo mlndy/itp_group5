@@ -44,6 +44,7 @@ EXCLUDED_FILE_PATTERNS = {
 }
 RELEASE_FILES = {
     "README.md",
+    "RUN_FROM_ZIP.md",
     "DEMO.md",
     "FINAL_RESULTS.md",
     "pytest.ini",
