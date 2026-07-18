@@ -77,6 +77,7 @@ from engine.guarded_generation import (
 )
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
 from engine.preflight_validator import partition_preflight_courses, run_preflight_checks
+from engine.repair_advisor import apply_approved_repair_proposals, build_repair_proposals
 from engine.remarks_interpreter import courses_with_effective_remark_durations, export_remarks_audit
 from engine.remarks_comparison import export_remarks_coverage_comparison
 from engine.resource_audit import audit_resources
@@ -140,6 +141,7 @@ class PipelineOptions:
     export_remarks_comparison: bool = False
     run_id: str | None = None
     output_dir: Path | None = None
+    approved_repair_proposals_path: Path | None = None
 
 
 @dataclass(slots=True)
@@ -385,6 +387,7 @@ def _metadata(options: PipelineOptions, run_id: str, run_dir: Path) -> dict[str,
         "template2_output_template_path": str(options.template2_output_template_path),
         "room_source_path": str(_room_source_path(options)),
         "common_module_path": str(options.common_module_path),
+        "approved_repair_proposals": str(options.approved_repair_proposals_path or ""),
     }
 
 
@@ -591,6 +594,15 @@ def run_timetable_pipeline(
             result.status,
             result.stop_reason,
         )
+    repair_application_results = []
+    if options.approved_repair_proposals_path is not None:
+        _emit(progress_callback, "Applying approved repair proposals")
+        final_schedule, repair_application_results = apply_approved_repair_proposals(
+            final_schedule,
+            rooms,
+            options.approved_repair_proposals_path,
+            enable_remark_interpretation=remarks_enabled,
+        )
     _check_cancel(cancel_event)
 
     _emit(progress_callback, "Generating stakeholder reports")
@@ -784,6 +796,16 @@ def run_timetable_pipeline(
             - sum(int(getattr(item, "affected_occurrences", 0) or 0) for item in quarantined_requirements),
             0,
         )
+        _emit(progress_callback, "Building hard-safe repair proposals")
+        repair_proposals = build_repair_proposals(
+            final_schedule,
+            rooms,
+            programme_rows,
+            max_proposals=10,
+            max_blockers_per_assignment=20,
+            max_candidate_patterns=options.max_candidate_patterns or 300,
+            enable_remark_interpretation=remarks_enabled,
+        )
         upload_approval = evaluate_upload_approval(
             final_schedule,
             quarantined_requirements,
@@ -793,6 +815,8 @@ def run_timetable_pipeline(
             required_programme_years=required_programme_years,
             submission_ready_programmes=submission_ready_programmes,
             search_failure_occurrences=approval_search_failures,
+            repair_proposals=repair_proposals,
+            repair_application_results=repair_application_results,
         )
         export_exception_resolution_workbook(
             upload_approval,

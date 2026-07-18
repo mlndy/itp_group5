@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import main as app
 from data.loader import LoaderReport
@@ -78,6 +79,8 @@ def test_parse_args_accepts_demo_safety_controls() -> None:
             "--skip-preflight",
             "--disable-remark-interpretation",
             "--skip-remarks-comparison",
+            "--approved-repair-proposals",
+            "approved_repairs.xlsx",
         ]
     )
 
@@ -93,6 +96,7 @@ def test_parse_args_accepts_demo_safety_controls() -> None:
     assert args.skip_preflight is True
     assert args.disable_remark_interpretation is True
     assert args.skip_remarks_comparison is True
+    assert args.approved_repair_proposals == Path("approved_repairs.xlsx")
 
 
 def test_main_can_skip_only_remarks_comparison(monkeypatch, tmp_path) -> None:

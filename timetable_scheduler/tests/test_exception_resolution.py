@@ -185,7 +185,14 @@ def test_resolution_workbook_contains_controlled_queue_and_gate(tmp_path: Path) 
     export_exception_resolution_workbook(result, output, run_id="run-123")
 
     workbook = load_workbook(output)
-    assert workbook.sheetnames == ["Overview", "Instructions", "Resolution Queue", "Upload Approval"]
+    assert workbook.sheetnames == [
+        "Overview",
+        "Instructions",
+        "Resolution Queue",
+        "Repair Proposals",
+        "Repair Application Audit",
+        "Upload Approval",
+    ]
     assert workbook["Overview"]["B2"].value == "run-123"
     queue = workbook["Resolution Queue"]
     headers = [cell.value for cell in queue[1]]
@@ -194,4 +201,9 @@ def test_resolution_workbook_contains_controlled_queue_and_gate(tmp_path: Path) 
     assert "Approved By" in headers
     assert "Verified Run ID" in headers
     assert len(queue.data_validations.dataValidation) == 2
+    repairs = workbook["Repair Proposals"]
+    repair_headers = [cell.value for cell in repairs[1]]
+    assert "Decision" in repair_headers
+    assert "Hard-Constraint Precheck" in repair_headers
+    assert len(repairs.data_validations.dataValidation) == 1
     assert workbook["Upload Approval"]["C2"].value in {"PASS", "BLOCKED"}

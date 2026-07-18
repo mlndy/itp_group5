@@ -39,6 +39,7 @@ from engine.fixed_scope import courses_cover_full_engineering_scope, filter_fixe
 from engine.guarded_generation import build_guarded_generation_state
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
 from engine.preflight_validator import partition_preflight_courses
+from engine.repair_advisor import load_accepted_repair_rows
 from generator.fixed_scheduler import create_fixed_assignments, validate_fixed_assignments
 from pipeline import PipelineCancelled, PipelineOptions, PipelineResult, run_timetable_pipeline
 
@@ -144,7 +145,7 @@ OUTPUT_ACTIONS: dict[str, OutputAction] = {
     ),
     "resolution_workflow": OutputAction(
         label="Resolve Exceptions & Check Upload",
-        description="Assign unresolved items, record approved corrections and review the upload gate.",
+        description="Review exceptions, approve hard-safe repair proposals and check the upload gate.",
         output_key="exception_resolution",
         success_message="Opened the resolution queue and upload-approval checks.",
     ),
@@ -161,7 +162,10 @@ OUTPUT_ACTIONS: dict[str, OutputAction] = {
 }
 
 
-def build_default_ui_options(consolidated_schedule_path: Path) -> PipelineOptions:
+def build_default_ui_options(
+    consolidated_schedule_path: Path,
+    approved_repair_proposals_path: Path | None = None,
+) -> PipelineOptions:
     """Return the fixed validated Engineering options for the desktop UI."""
     return PipelineOptions(
         scope="eng",
@@ -177,6 +181,7 @@ def build_default_ui_options(consolidated_schedule_path: Path) -> PipelineOption
         progress_interval=25,
         skip_unscheduled_diagnostics=True,
         audit_demand_metrics=True,
+        approved_repair_proposals_path=approved_repair_proposals_path,
     )
 
 
@@ -218,6 +223,21 @@ class TimetableUIController:
             if not fixed_status.valid:
                 return fixed_status
         return ValidationResult(True, "Schedule selected")
+
+    def validate_repair_workbook(self, repair_path: Path | None) -> ValidationResult:
+        """Validate an optional prior resolution workbook with accepted repairs."""
+        if repair_path is None:
+            return ValidationResult(True, "No approved repairs selected")
+        if not repair_path.exists() or not repair_path.is_file() or repair_path.suffix.lower() not in EXCEL_EXTENSIONS:
+            return ValidationResult(False, "Select a valid repair proposal workbook")
+        try:
+            accepted = load_accepted_repair_rows(repair_path)
+        except (OSError, ValueError):
+            return ValidationResult(False, "This workbook does not contain valid repair proposals")
+        accountable = [row for row in accepted if str(row.get("Approved By") or "").strip()]
+        if not accountable:
+            return ValidationResult(False, "The repair workbook contains no accepted proposals")
+        return ValidationResult(True, f"{len(accountable)} approved repair proposal(s) selected")
 
     def _validate_fixed_readiness(self, courses) -> ValidationResult:
         """Validate bundled fixed-session data for UI readiness."""

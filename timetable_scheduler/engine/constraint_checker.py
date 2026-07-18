@@ -15,6 +15,8 @@ from config import (
     LAST_SLOT_STARTS,
     LATEST_END_HOUR,
     LUNCH_BLOCKS,
+    LUNCH_END_HOUR,
+    LUNCH_START_HOUR,
     MAX_CONSECUTIVE_HOURS,
     MAX_TUTOR_IDLE_GAP_HOURS,
     MIN_ROOM_UTILISATION,
@@ -220,6 +222,17 @@ def _same_group(left: Course, right: Course) -> bool:
             if left_group.startswith(f"{right_group}/") or right_group.startswith(f"{left_group}/"):
                 return True
     return False
+
+
+def _group_ids_overlap(left_groups: set[str], right_groups: set[str]) -> bool:
+    """Return True when exact, parent, or subgroup identities overlap."""
+    if left_groups & right_groups:
+        return True
+    return any(
+        left.startswith(f"{right}/") or right.startswith(f"{left}/")
+        for left in left_groups
+        for right in right_groups
+    )
 
 
 def _staff_intersection(left: Course, right: Course) -> set[str]:
@@ -442,7 +455,7 @@ def _has_lunch_break(assignments: list[Assignment], group: str, week: int, day: 
             continue
         if assignment.timeslot.week != week or assignment.timeslot.day != day:
             continue
-        if target not in course_groups(assignment.course):
+        if not _group_ids_overlap({target}, course_groups(assignment.course)):
             continue
         occupied.update(occupied_start_times(assignment))
     return any(block not in occupied for block in LUNCH_BLOCKS)
@@ -459,16 +472,56 @@ def check_lunch_break(assignment: Assignment, existing: list[Assignment]) -> lis
     for group in sorted(course_groups(assignment.course)):
         has_break = _has_lunch_break(combined, group, assignment.timeslot.week, assignment.timeslot.day)
         if not has_break:
-            violations.append(f"Student group {group} has no free lunch block between 11:00 and 14:00")
+            violations.append(
+                f"Student group {group} has no free lunch block between "
+                f"{LUNCH_START_HOUR:02d}:00 and {LUNCH_END_HOUR:02d}:00"
+            )
     return violations
 
 
-def check_hard_constraints(
+def _longest_consecutive_block_run(blocks: set[str]) -> int:
+    """Return the longest run of adjacent one-hour teaching blocks."""
+    minutes = sorted(time_to_minutes(block) for block in blocks)
+    longest = 0
+    current = 0
+    previous: int | None = None
+    for minute in minutes:
+        current = current + 1 if previous is not None and minute == previous + 60 else 1
+        longest = max(longest, current)
+        previous = minute
+    return longest
+
+
+def check_max_consecutive_hours(assignment: Assignment, existing: list[Assignment]) -> list[str]:
+    """Reject non-fixed placements that exceed four continuous group hours."""
+    if assignment.timeslot is None or _is_authoritative_fixed_assignment(assignment):
+        return []
+    combined = existing + [assignment]
+    violations: list[str] = []
+    for group in sorted(course_groups(assignment.course)):
+        occupied: set[str] = set()
+        for item in combined:
+            if item.timeslot is None:
+                continue
+            if item.timeslot.week != assignment.timeslot.week or item.timeslot.day != assignment.timeslot.day:
+                continue
+            if not _group_ids_overlap({group}, course_groups(item.course)):
+                continue
+            occupied.update(occupied_start_times(item))
+        longest = _longest_consecutive_block_run(occupied)
+        if longest > MAX_CONSECUTIVE_HOURS:
+            violations.append(
+                f"Student group {group} has {longest} consecutive teaching hours; "
+                f"maximum is {MAX_CONSECUTIVE_HOURS}"
+            )
+    return violations
+
+
+def check_static_hard_constraints(
     assignment: Assignment,
-    existing: list[Assignment],
     enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
 ) -> list[str]:
-    """Return all hard constraint violations for one candidate assignment."""
+    """Return hard violations that do not depend on other assignments."""
     violations: list[str] = []
     violations.extend(check_room_capacity(assignment))
     violations.extend(check_delivery_mode_room(assignment))
@@ -481,9 +534,23 @@ def check_hard_constraints(
     violations.extend(check_week_pattern(assignment))
     violations.extend(check_time_window(assignment))
     violations.extend(check_blocked_time(assignment))
+    return violations
+
+
+def check_hard_constraints(
+    assignment: Assignment,
+    existing: list[Assignment],
+    enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
+) -> list[str]:
+    """Return all hard constraint violations for one candidate assignment."""
+    violations = check_static_hard_constraints(
+        assignment,
+        enable_remark_interpretation=enable_remark_interpretation,
+    )
     violations.extend(check_room_clash(assignment, existing))
     violations.extend(check_staff_clash(assignment, existing))
     violations.extend(check_group_clash(assignment, existing))
+    violations.extend(check_max_consecutive_hours(assignment, existing))
     violations.extend(check_lunch_break(assignment, existing))
     return violations
 
@@ -506,7 +573,10 @@ def fixed_window_exception_violations(assignment: Assignment, existing: list[Ass
     combined = existing + [assignment]
     for group in sorted(course_groups(assignment.course)):
         if not _has_lunch_break(combined, group, assignment.timeslot.week, assignment.timeslot.day):
-            violations.append(f"Student group {group} has no free lunch block between 11:00 and 14:00")
+            violations.append(
+                f"Student group {group} has no free lunch block between "
+                f"{LUNCH_START_HOUR:02d}:00 and {LUNCH_END_HOUR:02d}:00"
+            )
     return violations
 
 

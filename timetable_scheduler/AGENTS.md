@@ -8,10 +8,10 @@ The system accepts consolidated scheduling requirements, validates and quarantin
 
 ## Current Validated Release
 
-The current isolated Engineering run is `20260711_213010_ca078c`.
+The current isolated Engineering run is `20260716_135553_7aca0f`.
 
-- Automated tests: `344 passed`
-- Known openpyxl data-validation warnings: `80`
+- Automated tests: `385 passed`
+- Known openpyxl data-validation warnings: `84`
 - Final release validation: `PASS`
 - Recorded teaching occurrences: `3670`
 - Schedulable occurrences: `3356`
@@ -92,6 +92,8 @@ Hard rules include room, tutor and student-group clash prevention; room capacity
 - The workbook must preserve source-row evidence for input quarantines, scheduler search failures and special requests requiring review.
 - Staff-entered resolution fields are an audit record; changing a status must not directly alter scheduled assignments or Template 2 rows.
 - Approved corrections must be applied to the authoritative consolidated or fixed-session source and verified by a fresh scheduler run.
+- Generated repair proposals are pending suggestions only. They may be applied on a fresh run only when staff mark them `ACCEPTED`, provide an approver, and select the prior resolution workbook as the optional approved-repair input.
+- Accepted repairs must match the original proposal exactly, may move only non-fixed assignments, and must pass full hard-constraint revalidation; stale, edited or unsafe proposals are rejected and audited.
 - The strict saved-output gate and the full Engineering-completion gate are separate decisions.
 - A Template 2 validation `PASS` does not override open critical remarks for programme-years included in that saved workbook.
 - Full Engineering upload approval requires zero quarantined occurrences, zero scheduler search-failure occurrences, zero open special-request reviews, complete programme-years and zero scheduled hard violations.

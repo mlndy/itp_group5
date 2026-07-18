@@ -77,7 +77,9 @@ class TimetableSchedulerApp:
         self.screens: dict[str, ttk.Frame] = {}
 
         self.consolidated_schedule_path: Path | None = None
+        self.approved_repair_proposals_path: Path | None = None
         self.selected_file_var = tk.StringVar(value="No workbook selected")
+        self.repair_file_var = tk.StringVar(value="No approved repairs selected")
         self.validation_var = tk.StringVar(value="Select a valid Excel workbook")
         self.stage_var = tk.StringVar(value=STAGE_PROGRESS["checking"][0])
         self.percent_var = tk.StringVar(value="0%")
@@ -146,8 +148,35 @@ class TimetableSchedulerApp:
         self.validation_label = ttk.Label(card, textvariable=self.validation_var, style="Waiting.TLabel")
         self.validation_label.grid(row=3, column=0, columnspan=2, sticky="w", pady=(14, 0))
 
+        ttk.Label(card, text="Approved Repairs (Optional)", style="FieldLabel.TLabel").grid(
+            row=4,
+            column=0,
+            sticky="w",
+            pady=(20, 8),
+        )
+        repair_row = ttk.Frame(card, style="Surface.TFrame", padding=(16, 13))
+        repair_row.grid(row=5, column=0, columnspan=2, sticky="ew")
+        repair_row.columnconfigure(0, weight=1)
+        ttk.Label(repair_row, textvariable=self.repair_file_var, style="SurfaceMessage.TLabel").grid(
+            row=0,
+            column=0,
+            sticky="w",
+        )
+        ttk.Button(repair_row, text="Choose workbook", command=self._browse_repairs).grid(
+            row=0,
+            column=1,
+            sticky="e",
+            padx=(18, 0),
+        )
+        ttk.Button(repair_row, text="Clear", command=self._clear_repairs).grid(
+            row=0,
+            column=2,
+            sticky="e",
+            padx=(8, 0),
+        )
+
         actions = ttk.Frame(card, style="Card.TFrame")
-        actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(22, 0))
+        actions.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(22, 0))
         actions.columnconfigure(1, weight=1)
         self.input_issues_button = ttk.Button(
             actions,
@@ -335,15 +364,34 @@ class TimetableSchedulerApp:
             self.selected_file_var.set(self.consolidated_schedule_path.name)
             self._validate_input()
 
+    def _browse_repairs(self) -> None:
+        """Select a prior resolution workbook containing accepted proposals."""
+        path = filedialog.askopenfilename(
+            title="Select Approved Repair Proposals",
+            filetypes=[("Excel workbooks", "*.xlsx *.xlsm")],
+        )
+        if path:
+            self.approved_repair_proposals_path = Path(path)
+            self.repair_file_var.set(self.approved_repair_proposals_path.name)
+            self._validate_input()
+
+    def _clear_repairs(self) -> None:
+        """Clear the optional approved-repair input."""
+        self.approved_repair_proposals_path = None
+        self.repair_file_var.set("No approved repairs selected")
+        self._validate_input()
+
     def _validate_input(self) -> bool:
         """Validate the selected workbook and update the action state."""
         result = self.controller.validate_consolidated_schedule(self.consolidated_schedule_path)
-        self.validation_var.set(result.message)
+        repair_result = self.controller.validate_repair_workbook(self.approved_repair_proposals_path)
+        effective_result = result if not result.valid or repair_result.valid else repair_result
+        self.validation_var.set(effective_result.message)
         if self.validation_label is not None:
-            self.validation_label.configure(style="Ready.TLabel" if result.valid else "Error.TLabel")
-        self.generate_button.configure(state="normal" if result.valid else "disabled")
+            self.validation_label.configure(style="Ready.TLabel" if effective_result.valid else "Error.TLabel")
+        self.generate_button.configure(state="normal" if effective_result.valid else "disabled")
         self.input_issues_button.configure(state="normal" if DEFAULT_INPUT_READINESS_REPORT_FILE.exists() else "disabled")
-        return result.valid
+        return effective_result.valid
 
     def _generate(self) -> None:
         """Start the scheduling pipeline in a worker thread."""
@@ -354,7 +402,10 @@ class TimetableSchedulerApp:
         self._clear_log()
         self._set_progress(*STAGE_PROGRESS["checking"])
         self._show_screen("loading")
-        options = build_default_ui_options(self.consolidated_schedule_path)
+        options = build_default_ui_options(
+            self.consolidated_schedule_path,
+            self.approved_repair_proposals_path,
+        )
 
         def worker() -> None:
             run_result = self.controller.run_pipeline(options, self._worker_progress, self.cancel_event)
@@ -452,8 +503,10 @@ class TimetableSchedulerApp:
     def _reset(self) -> None:
         """Return to the file-selection screen for a new run."""
         self.consolidated_schedule_path = None
+        self.approved_repair_proposals_path = None
         self.latest_result = None
         self.selected_file_var.set("No workbook selected")
+        self.repair_file_var.set("No approved repairs selected")
         self.validation_var.set("Select a valid Excel workbook")
         if self.validation_label is not None:
             self.validation_label.configure(style="Waiting.TLabel")
