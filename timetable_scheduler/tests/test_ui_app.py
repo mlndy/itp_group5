@@ -9,13 +9,16 @@ import ui.app as app
 import ui.styles as styles
 
 
-def test_ui_source_exposes_one_consolidated_schedule_selector() -> None:
-    """The simplified UI should show one consolidated schedule file selector."""
+def test_ui_source_separates_schedule_and_optional_repair_selectors() -> None:
+    """The UI should keep the required schedule input distinct from optional approvals."""
     source = inspect.getsource(app.TimetableSchedulerApp)
 
     assert "Consolidated Schedule" in source
     assert "Select the consolidated scheduling requirements workbook." in source
-    assert source.count("askopenfilename") == 1
+    assert source.count("askopenfilename") == 2
+    assert "Select Consolidated Schedule" in source
+    assert "Select Approved Repair Proposals" in source
+    assert "Approved Repairs (Optional)" in source
     assert "askdirectory" not in source
     assert "Template 1" not in source
     assert "Select Template 2" not in source

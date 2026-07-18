@@ -15,6 +15,9 @@ from config import (
     DEFAULT_COMMON_MODULE_FILE,
     ENABLE_REMARK_INTERPRETATION,
     LUNCH_BLOCKS,
+    LUNCH_END_HOUR,
+    LUNCH_START_HOUR,
+    MAX_CONSECUTIVE_HOURS,
     MAX_REMARK_ROOM_COMBINATIONS,
     MIN_ROOM_UTILISATION,
     PUBLIC_HOLIDAY_DAY_WEEKS,
@@ -23,7 +26,15 @@ from config import (
 )
 from data.loader import CommonModuleRule, KNOWN_PROGRAMME_CODES, load_common_module_rules
 from data.models import Assignment, Course, Room, TimeSlot
-from engine.constraint_checker import check_hard_constraints, course_groups, course_staff_keys, is_online_course, occupied_start_times, room_is_exclusive
+from engine.constraint_checker import (
+    check_hard_constraints,
+    check_static_hard_constraints,
+    course_groups,
+    course_staff_keys,
+    is_online_course,
+    occupied_start_times,
+    room_is_exclusive,
+)
 from engine.remarks_interpreter import (
     RemarkRequirements,
     assignment_rooms,
@@ -52,6 +63,8 @@ class ScheduleIndex:
     staff_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
     group_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
     group_parent_slots: set[tuple[int, str, str, str]] = field(default_factory=set)
+    group_blocks: dict[tuple[int, str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
+    group_descendant_blocks: dict[tuple[int, str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
     group_lunch_blocks: dict[tuple[int, str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
 
     def add(self, assignment: Assignment) -> None:
@@ -71,9 +84,13 @@ class ScheduleIndex:
                 self.staff_slots.add((week, day, block, staff_key))
             for group in course_groups(assignment.course):
                 self.group_slots.add((week, day, block, group))
-                if "/" in group:
-                    parent = group.rsplit("/", 1)[0]
+                self.group_blocks[(week, day, group)].add(block)
+                current = group
+                while "/" in current:
+                    parent = current.rsplit("/", 1)[0]
                     self.group_parent_slots.add((week, day, block, parent))
+                    self.group_descendant_blocks[(week, day, parent)].add(block)
+                    current = parent
 
         for group in course_groups(assignment.course):
             self.group_lunch_blocks.setdefault((week, day, group), set()).update(
@@ -87,7 +104,15 @@ class ScheduleIndex:
             staff_slots=set(self.staff_slots),
             group_slots=set(self.group_slots),
             group_parent_slots=set(self.group_parent_slots),
-            group_lunch_blocks={key: set(value) for key, value in self.group_lunch_blocks.items()},
+            group_blocks=defaultdict(set, {key: set(value) for key, value in self.group_blocks.items()}),
+            group_descendant_blocks=defaultdict(
+                set,
+                {key: set(value) for key, value in self.group_descendant_blocks.items()},
+            ),
+            group_lunch_blocks=defaultdict(
+                set,
+                {key: set(value) for key, value in self.group_lunch_blocks.items()},
+            ),
         )
 
 
@@ -558,14 +583,46 @@ def _candidate_precheck(candidate: Assignment, index: ScheduleIndex) -> list[str
             violations.append("Student group clash")
             break
 
+    for group in groups:
+        group_blocks = set(occupied) | _indexed_group_blocks(index, week, day, group)
+        minutes = sorted(int(block[:2]) * 60 + int(block[3:]) for block in group_blocks)
+        longest = 0
+        current_run = 0
+        previous: int | None = None
+        for minute in minutes:
+            current_run = current_run + 1 if previous is not None and minute == previous + 60 else 1
+            longest = max(longest, current_run)
+            previous = minute
+        if longest > MAX_CONSECUTIVE_HOURS:
+            violations.append("Student group exceeds maximum consecutive teaching hours")
+            break
+
     if groups:
         for group in groups:
-            occupied_lunch = set(index.group_lunch_blocks.get((week, day, group), set())) | {block for block in occupied if block in LUNCH_BLOCKS}
+            occupied_lunch = {
+                block
+                for block in _indexed_group_blocks(index, week, day, group) | occupied
+                if block in LUNCH_BLOCKS
+            }
             if all(block in occupied_lunch for block in LUNCH_BLOCKS):
-                violations.append("Student group has no free lunch block between 11:00 and 14:00")
+                violations.append(
+                    "Student group has no free lunch block between "
+                    f"{LUNCH_START_HOUR:02d}:00 and {LUNCH_END_HOUR:02d}:00"
+                )
                 break
 
     return violations
+
+
+def _indexed_group_blocks(index: ScheduleIndex, week: int, day: str, group: str) -> set[str]:
+    """Return occupied blocks for a group, its parents, and its subgroups."""
+    blocks = set(index.group_blocks.get((week, day, group), set()))
+    blocks.update(index.group_descendant_blocks.get((week, day, group), set()))
+    current = group
+    while "/" in current:
+        current = current.rsplit("/", 1)[0]
+        blocks.update(index.group_blocks.get((week, day, current), set()))
+    return blocks
 
 
 def can_place_assignments(candidates: list[Assignment], index: ScheduleIndex) -> bool:
@@ -580,15 +637,16 @@ def can_place_assignments(candidates: list[Assignment], index: ScheduleIndex) ->
 
 def _validate_candidate_pattern(
     candidates: list[Assignment],
-    existing: list[Assignment],
+    _existing: list[Assignment],
     enable_remark_interpretation: bool = ENABLE_REMARK_INTERPRETATION,
 ) -> bool:
-    """Run the full constraint checker on a candidate pattern once."""
-    staged = existing.copy()
+    """Run static checks after the indexed dynamic precheck has passed."""
     for candidate in candidates:
-        if check_hard_constraints(candidate, staged, enable_remark_interpretation=enable_remark_interpretation):
+        if check_static_hard_constraints(
+            candidate,
+            enable_remark_interpretation=enable_remark_interpretation,
+        ):
             return False
-        staged.append(candidate)
     return True
 
 
@@ -669,11 +727,11 @@ def schedule_course(
                     selected_delivery_mode=selected_delivery_mode,
                     enable_remark_interpretation=enable_remark_interpretation,
                 )
-                if not can_place_assignments(candidates, index):
-                    continue
                 if _reached_candidate_limit(checked_patterns, max_candidate_patterns):
                     return [_candidate_limit_assignment(course)]
                 checked_patterns += 1
+                if not can_place_assignments(candidates, index):
+                    continue
                 if _validate_candidate_pattern(
                     candidates,
                     existing,
@@ -714,7 +772,6 @@ def schedule_course_for_weeks(
         ]
 
     placed: list[Assignment] = []
-    staged = existing.copy()
     staged_index = index.copy()
     checked_patterns = 0
     for week in weeks_to_schedule:
@@ -732,15 +789,14 @@ def schedule_course_for_weeks(
                         additional_rooms=additional_rooms,
                         selected_delivery_mode=selected_delivery_mode,
                     )
-                    if _candidate_precheck(candidate, staged_index):
-                        continue
                     if _reached_candidate_limit(checked_patterns, max_candidate_patterns):
                         placed.append(_candidate_limit_assignment(course))
                         return placed
                     checked_patterns += 1
-                    violations = check_hard_constraints(
+                    if _candidate_precheck(candidate, staged_index):
+                        continue
+                    violations = check_static_hard_constraints(
                         candidate,
-                        staged,
                         enable_remark_interpretation=enable_remark_interpretation,
                     )
                     if not violations:
@@ -752,7 +808,6 @@ def schedule_course_for_weeks(
                 break
         if found:
             placed.append(found)
-            staged.append(found)
             staged_index.add(found)
         else:
             placed.append(_unscheduled_assignment(course, f"Could not find feasible slot for week {week}"))

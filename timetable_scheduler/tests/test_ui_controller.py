@@ -11,6 +11,7 @@ from openpyxl import Workbook
 import ui.controller as controller_module
 from data.fixed_sessions import FixedSessionLoaderReport
 from data.models import Course, FixedSession
+from engine.repair_advisor import REPAIR_PROPOSAL_COLUMNS
 from pipeline import PipelineOptions, PipelineResult
 from ui.controller import TimetableUIController, ValidationResult, build_default_ui_options
 
@@ -167,6 +168,40 @@ def test_build_default_ui_options_uses_validated_engineering_defaults(tmp_path: 
     assert options.progress_interval == 25
     assert options.skip_unscheduled_diagnostics is True
     assert options.audit_demand_metrics is True
+    assert options.approved_repair_proposals_path is None
+
+
+def test_validate_repair_workbook_requires_explicit_acceptance(tmp_path: Path) -> None:
+    """The UI should accept only proposal workbooks with an explicit accepted row."""
+    repair_file = tmp_path / "repairs.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Repair Proposals"
+    sheet.append(REPAIR_PROPOSAL_COLUMNS)
+    row = {"Proposal ID": "RP-1", "Decision": "PENDING", "Approved By": "Scheduler A"}
+    sheet.append([row.get(column, "") for column in REPAIR_PROPOSAL_COLUMNS])
+    workbook.save(repair_file)
+    controller = TimetableUIController(file_opener=lambda path: None)
+
+    pending = controller.validate_repair_workbook(repair_file)
+    assert not pending.valid
+
+    sheet.cell(2, REPAIR_PROPOSAL_COLUMNS.index("Decision") + 1, "ACCEPTED")
+    workbook.save(repair_file)
+    accepted = controller.validate_repair_workbook(repair_file)
+
+    assert accepted.valid
+    assert "1 approved" in accepted.message
+
+
+def test_build_default_ui_options_passes_approved_repair_path(tmp_path: Path) -> None:
+    """The selected approval workbook should reach the reusable pipeline options."""
+    input_file = tmp_path / "schedule.xlsx"
+    repair_file = tmp_path / "repairs.xlsx"
+
+    options = build_default_ui_options(input_file, repair_file)
+
+    assert options.approved_repair_proposals_path == repair_file
 
 
 def test_controller_rejects_template2_output_as_input(tmp_path: Path) -> None:

@@ -13,6 +13,15 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from data.models import Assignment
 from engine.programme_year import canonical_programme_year, programme_year_report_value_from_source
+from engine.repair_advisor import (
+    REPAIR_APPLICATION_COLUMNS,
+    REPAIR_DECISIONS,
+    REPAIR_PROPOSAL_COLUMNS,
+    RepairApplicationResult,
+    RepairProposal,
+    repair_application_rows,
+    repair_proposal_rows,
+)
 from engine.remarks_interpreter import course_remark_requirements
 
 
@@ -65,6 +74,8 @@ class UploadApprovalResult:
     search_failure_occurrences: int
     queue_rows: tuple[dict[str, object], ...]
     check_rows: tuple[dict[str, object], ...]
+    repair_proposals: tuple[RepairProposal, ...] = ()
+    repair_application_results: tuple[RepairApplicationResult, ...] = ()
 
 
 def _issue_id(*parts: object) -> str:
@@ -314,6 +325,8 @@ def evaluate_upload_approval(
     required_programme_years: int,
     submission_ready_programmes: set[str] | None = None,
     search_failure_occurrences: int | None = None,
+    repair_proposals: list[RepairProposal] | None = None,
+    repair_application_results: list[RepairApplicationResult] | None = None,
 ) -> UploadApprovalResult:
     """Calculate strict-output and full-Engineering upload approval statuses."""
     ready_programmes = submission_ready_programmes or set()
@@ -357,6 +370,8 @@ def evaluate_upload_approval(
         search_failure_occurrences=search_failures,
         queue_rows=tuple(queue_rows),
         check_rows=tuple([*strict_checks, *full_checks]),
+        repair_proposals=tuple(repair_proposals or ()),
+        repair_application_results=tuple(repair_application_results or ()),
     )
 
 
@@ -399,6 +414,15 @@ def _add_queue_validations(worksheet) -> None:
     )
 
 
+def _add_repair_validations(worksheet) -> None:
+    """Restrict repair decisions to explicit pending, accepted, or rejected states."""
+    decision_column = REPAIR_PROPOSAL_COLUMNS.index("Decision") + 1
+    validation = DataValidation(type="list", formula1=f'"{",".join(REPAIR_DECISIONS)}"', allow_blank=False)
+    worksheet.add_data_validation(validation)
+    letter = worksheet.cell(1, decision_column).column_letter
+    validation.add(f"{letter}2:{letter}10000")
+
+
 def export_exception_resolution_workbook(
     result: UploadApprovalResult,
     output_path: Path,
@@ -418,6 +442,15 @@ def export_exception_resolution_workbook(
         {"Metric": "Open resolution items", "Value": result.open_items},
         {"Metric": "Open items in saved submission scope", "Value": result.submission_scope_open_items},
         {"Metric": "Authoritative scheduler search-failure occurrences", "Value": result.search_failure_occurrences},
+        {"Metric": "Hard-safe repair proposals", "Value": len(result.repair_proposals)},
+        {
+            "Metric": "Approved repairs applied on this run",
+            "Value": sum(1 for item in result.repair_application_results if item.status == "APPLIED"),
+        },
+        {
+            "Metric": "Approved repairs rejected on this run",
+            "Value": sum(1 for item in result.repair_application_results if item.status == "REJECTED"),
+        },
         {"Metric": "Operating rule", "Value": "Correct authoritative source data and rerun; never edit generated timetable rows to bypass validation."},
     ]
     _write_rows(overview, ["Metric", "Value"], overview_rows)
@@ -427,15 +460,28 @@ def export_exception_resolution_workbook(
         {"Step": 1, "Action": "Filter Resolution Queue to OPEN items and assign an owner."},
         {"Step": 2, "Action": "Confirm the issue with the programme, tutor or facilities owner."},
         {"Step": 3, "Action": "Record the proposed correction and approval evidence in the editable columns."},
-        {"Step": 4, "Action": "Apply the approved correction to the authoritative consolidated or fixed-session source workbook."},
-        {"Step": 5, "Action": "Rerun the scheduler. A status change in this workbook does not alter the timetable."},
-        {"Step": 6, "Action": "Upload only when the relevant approval scope is PASS and Template 2 validation is PASS."},
+        {"Step": 4, "Action": "For source issues, apply the approved correction to the authoritative consolidated or fixed-session workbook."},
+        {"Step": 5, "Action": "For a Repair Proposal, review every move and set Decision to ACCEPTED only with an approver name."},
+        {"Step": 6, "Action": "Select this workbook as the approved-repair input for a fresh run. Editing it alone never changes a timetable."},
+        {"Step": 7, "Action": "Review Repair Application Audit. Stale or hard-unsafe approvals are rejected automatically."},
+        {"Step": 8, "Action": "Upload only when the relevant approval scope and Template 2 validation both show PASS."},
     ]
     _write_rows(instructions, ["Step", "Action"], instruction_rows)
 
     queue = workbook.create_sheet("Resolution Queue")
     _write_rows(queue, QUEUE_COLUMNS, list(result.queue_rows))
     _add_queue_validations(queue)
+
+    repairs = workbook.create_sheet("Repair Proposals")
+    _write_rows(repairs, REPAIR_PROPOSAL_COLUMNS, repair_proposal_rows(list(result.repair_proposals), run_id))
+    _add_repair_validations(repairs)
+
+    repair_audit = workbook.create_sheet("Repair Application Audit")
+    _write_rows(
+        repair_audit,
+        REPAIR_APPLICATION_COLUMNS,
+        repair_application_rows(list(result.repair_application_results)),
+    )
 
     approval = workbook.create_sheet("Upload Approval")
     check_columns = ["Scope", "Check", "Status", "Actual", "Required", "Explanation"]

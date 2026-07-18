@@ -75,6 +75,7 @@ from engine.guarded_generation import (
 )
 from engine.input_readiness import build_input_readiness_result, export_input_readiness_report
 from engine.preflight_validator import partition_preflight_courses, run_preflight_checks
+from engine.repair_advisor import apply_approved_repair_proposals, build_repair_proposals
 from engine.remarks_comparison import export_remarks_coverage_comparison
 from engine.remarks_interpreter import courses_with_effective_remark_durations, export_remarks_audit
 from engine.resource_audit import audit_resources
@@ -131,6 +132,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--skip-preflight", action="store_true", help="Skip input preflight validation report")
     parser.add_argument("--audit-demand-metrics", action="store_true", help="Print invariant demand coverage metrics")
+    parser.add_argument(
+        "--approved-repair-proposals",
+        type=Path,
+        default=None,
+        help="Prior exception-resolution workbook containing explicitly accepted repair proposals",
+    )
     parser.add_argument(
         "--disable-remark-interpretation",
         action="store_true",
@@ -257,6 +264,7 @@ def _run_metadata(args: argparse.Namespace) -> dict[str, object]:
         "audit_demand_metrics": args.audit_demand_metrics,
         "remark_interpretation_enabled": not args.disable_remark_interpretation,
         "skip_remarks_comparison": args.skip_remarks_comparison,
+        "approved_repair_proposals": str(args.approved_repair_proposals or ""),
     }
 
 
@@ -668,6 +676,17 @@ def main() -> None:
         )
         runtime_seconds = perf_counter() - started
         final_schedule = result.assignments
+    repair_application_results = []
+    if args.approved_repair_proposals is not None:
+        final_schedule, repair_application_results = apply_approved_repair_proposals(
+            final_schedule,
+            rooms,
+            args.approved_repair_proposals,
+            enable_remark_interpretation=remarks_enabled,
+        )
+        applied = sum(1 for item in repair_application_results if item.status == "APPLIED")
+        rejected = sum(1 for item in repair_application_results if item.status == "REJECTED")
+        print(f"Approved repair proposals applied: {applied}; rejected after validation: {rejected}")
     final_unscheduled_reasons = _snapshot_unscheduled_reasons(final_schedule)
     final_soft = count_soft_violations(final_schedule, enable_remark_interpretation=remarks_enabled)
     final_soft_score = _count_weighted_soft_score(final_schedule, remarks_enabled)
@@ -872,6 +891,15 @@ def main() -> None:
             - sum(int(getattr(item, "affected_occurrences", 0) or 0) for item in quarantined_requirements),
             0,
         )
+        repair_proposals = build_repair_proposals(
+            final_schedule,
+            rooms,
+            programme_completeness_rows,
+            max_proposals=10,
+            max_blockers_per_assignment=20,
+            max_candidate_patterns=args.max_candidate_patterns or 300,
+            enable_remark_interpretation=remarks_enabled,
+        )
         upload_approval = evaluate_upload_approval(
             final_schedule,
             quarantined_requirements,
@@ -885,6 +913,8 @@ def main() -> None:
             ),
             submission_ready_programmes=submission_ready_programmes,
             search_failure_occurrences=approval_search_failures,
+            repair_proposals=repair_proposals,
+            repair_application_results=repair_application_results,
         )
         export_exception_resolution_workbook(
             upload_approval,

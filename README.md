@@ -4,7 +4,7 @@ A local Python prototype that converts consolidated SIT Engineering Cluster requ
 
 | Release check | Result |
 | --- | ---: |
-| Automated tests | `344 passed` |
+| Automated tests | `385 passed` |
 | Scheduled hard violations | `0` |
 | Schedulable-demand coverage | `97.35%` |
 | Template 2 readiness | `PASS` |
@@ -22,7 +22,7 @@ flowchart LR
     C --> D["Safe schedule generation"]
     D --> E["Hard and soft checks"]
     E --> F["Template 2 and visual outputs"]
-    F --> I["Resolution queue and upload gate"]
+    F --> I["Resolution queue, repair review and upload gate"]
     B --> G["Quarantine and review reports"]
     D --> H["Unscheduled reasons"]
 ```
@@ -41,6 +41,8 @@ The scheduler never improves coverage by accepting a hard violation. Invalid, am
 - Exports official Template 2, a separate visual companion and stakeholder review workbooks.
 - Keeps quarantined and unscheduled demand explicit rather than hiding it.
 - Combines input quarantines, search failures and unclear special requests into one controlled resolution queue.
+- Suggests bounded, deterministic repairs for selected scheduler search failures without moving fixed sessions.
+- Applies a proposal only on a fresh run after staff acceptance, named approval and full hard-constraint revalidation.
 - Separates validated partial-output approval from full Engineering-cluster upload approval.
 
 ## Quick Start
@@ -68,8 +70,11 @@ In the application:
 2. Validate the input and review any warnings.
 3. Generate the timetable.
 4. Open the proposed, submission-ready and visual outputs.
-5. Open **Resolve Exceptions & Check Upload** and assign any unresolved items.
-6. Correct the authoritative source workbook, rerun, and upload only when the relevant gate passes.
+5. Open **Resolve Exceptions & Check Upload** and review unresolved items and pending repair proposals.
+6. For a scheduling repair, mark only an unchanged proposal `ACCEPTED`, enter **Approved By**, then select that workbook under **Approved Repairs (Optional)** for a fresh run.
+7. Correct source-data issues in the authoritative workbook, rerun, and upload only when the relevant gate passes.
+
+Editing a proposal does not directly alter a timetable. Changed, stale, unauthorised or hard-unsafe proposals are rejected and recorded in **Repair Application Audit**.
 
 ## Engineering Validation Run
 
@@ -115,7 +120,7 @@ Generated files are written to `timetable_scheduler/output_files/` and `timetabl
 | `run_summary.xlsx` | Metrics, validation checks and unscheduled reasons |
 | `guarded_generation_report.xlsx` | Schedulable and quarantined demand reconciliation |
 | `preflight_report.xlsx` | Input issues and recommendations |
-| `exception_resolution_and_upload_approval.xlsx` | Staff resolution queue and calculated upload-approval checks |
+| `exception_resolution_and_upload_approval.xlsx` | Staff resolution queue, repair proposals, application audit and upload checks |
 | `template2_submission_validation.xlsx` | Template 2 completeness and validity evidence |
 | `timetable_visualisation_validation.xlsx` | Visual-output reconciliation evidence |
 
@@ -123,7 +128,7 @@ The official submission workbook retains its required 16-sheet structure. Visual
 
 ## Verified Result
 
-Latest isolated Engineering run: `20260711_213010_ca078c`
+Latest isolated Engineering run: `20260716_135553_7aca0f`
 
 ### Scheduling
 
@@ -164,7 +169,7 @@ Run the complete suite from the repository root:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Expected result: `344 passed`. The known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
+Expected result: `385 passed`. The 84 known openpyxl warnings concern unsupported Excel data-validation extensions and do not represent test failures.
 
 After generating the Engineering evidence, run:
 
@@ -202,7 +207,7 @@ timetable_scheduler/
 - The scheduler is heuristic and does not prove global mathematical optimality.
 - Quarantined records require corrected source data or stakeholder clarification.
 - Search failures may require additional search time, resource changes or manual review.
-- The resolution workbook records decisions but does not edit the timetable; approved source corrections require a fresh run.
+- The resolution workbook is a human-review boundary: approved source corrections and accepted repair proposals require a fresh run, and every repair is revalidated before application.
 - Direct integration with the institutional scheduling system is not implemented; the controlled handoff remains the validated Template 2 workbook.
 - The prototype supports timetabling staff; it does not replace final human approval.
 - No exact staff time-saving percentage is claimed because no formal timing study was performed.

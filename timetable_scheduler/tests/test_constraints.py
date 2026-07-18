@@ -368,6 +368,124 @@ def test_friday_lunch_blocked() -> None:
     assert any("blocked" in issue.lower() for issue in check_hard_constraints(assignment, []))
 
 
+def test_exactly_four_consecutive_group_hours_are_allowed() -> None:
+    """Two back-to-back two-hour classes should remain feasible."""
+    existing = [
+        Assignment(
+            course=make_course(module_code="ENG1001", duration_hrs=2, staff_ids=["S001"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Monday", "09:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(module_code="ENG1002", duration_hrs=2, staff_ids=["S002"]),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Monday", "11:00", 1),
+    )
+
+    violations = check_hard_constraints(candidate, existing)
+
+    assert not any("consecutive teaching hours" in issue.lower() for issue in violations)
+
+
+def test_fifth_consecutive_group_hour_is_a_hard_violation() -> None:
+    """A group must receive a break before teaching continues beyond four hours."""
+    existing = [
+        Assignment(
+            course=make_course(module_code="ENG1001", duration_hrs=2, staff_ids=["S001"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Monday", "09:00", 1),
+        ),
+        Assignment(
+            course=make_course(module_code="ENG1002", duration_hrs=2, staff_ids=["S002"]),
+            room=Room("R2", 100, "physical"),
+            timeslot=TimeSlot("Monday", "11:00", 1),
+        ),
+    ]
+    candidate = Assignment(
+        course=make_course(module_code="ENG1003", activity="Quiz", duration_hrs=1, staff_ids=["S003"]),
+        room=Room("R3", 100, "physical"),
+        timeslot=TimeSlot("Monday", "13:00", 1),
+    )
+
+    violations = check_hard_constraints(candidate, existing)
+
+    assert any("5 consecutive teaching hours" in issue.lower() for issue in violations)
+
+
+def test_group_can_continue_after_one_hour_break() -> None:
+    """A one-hour gap resets the continuous teaching-hour count."""
+    existing = [
+        Assignment(
+            course=make_course(module_code="ENG1001", duration_hrs=2, staff_ids=["S001"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Monday", "09:00", 1),
+        ),
+        Assignment(
+            course=make_course(module_code="ENG1002", duration_hrs=2, staff_ids=["S002"]),
+            room=Room("R2", 100, "physical"),
+            timeslot=TimeSlot("Monday", "11:00", 1),
+        ),
+    ]
+    candidate = Assignment(
+        course=make_course(module_code="ENG1003", duration_hrs=2, staff_ids=["S003"]),
+        room=Room("R3", 100, "physical"),
+        timeslot=TimeSlot("Monday", "14:00", 1),
+    )
+
+    violations = check_hard_constraints(candidate, existing)
+
+    assert not any("consecutive teaching hours" in issue.lower() for issue in violations)
+    assert not any("no free lunch block" in issue.lower() for issue in violations)
+
+
+def test_parent_cohort_hours_count_towards_subgroup_limit() -> None:
+    """A subgroup cannot exceed four hours after attending parent-cohort classes."""
+    existing = [
+        Assignment(
+            course=make_course(module_code="EPE1001", duration_hrs=4, group_ids=["EPE/Y1"], staff_ids=["S001"]),
+            room=Room("R1", 100, "physical"),
+            timeslot=TimeSlot("Monday", "09:00", 1),
+        )
+    ]
+    candidate = Assignment(
+        course=make_course(
+            module_code="EPE1002",
+            activity="Quiz",
+            duration_hrs=1,
+            group_ids=["EPE/Y1/P1"],
+            staff_ids=["S002"],
+        ),
+        room=Room("R2", 100, "physical"),
+        timeslot=TimeSlot("Monday", "13:00", 1),
+    )
+
+    violations = check_hard_constraints(candidate, existing)
+
+    assert any("5 consecutive teaching hours" in issue.lower() for issue in violations)
+
+
+def test_scheduler_moves_fifth_hour_after_a_break(monkeypatch) -> None:
+    """The fast scheduler should choose a later slot after four continuous hours."""
+    from generator import scheduler
+
+    monkeypatch.setattr(scheduler, "VALID_DAYS", ["Monday"])
+    monkeypatch.setattr(scheduler, "VALID_START_TIMES", ["09:00", "11:00", "13:00", "14:00"])
+    courses = [
+        make_course(module_code="ENG1001", duration_hrs=2, staff_ids=["S001"]),
+        make_course(module_code="ENG1002", duration_hrs=2, staff_ids=["S002"]),
+        make_course(module_code="ENG1003", activity="Quiz", duration_hrs=1, staff_ids=["S003"]),
+    ]
+    rooms = [Room("R1", 100, "physical"), Room("R2", 100, "physical"), Room("R3", 100, "physical")]
+
+    schedule = scheduler.generate_schedule(courses, rooms, allow_weekly_fallback=False)
+    scheduled = [item for item in schedule if item.timeslot is not None]
+
+    assert len(scheduled) == 3
+    assert {item.timeslot.start_time for item in scheduled} == {"09:00", "11:00", "14:00"}
+    assert count_hard_violations(schedule) == 0
+
+
 def test_odd_week_course_not_even_week() -> None:
     """Odd-week activities cannot be scheduled in an even week."""
     assignment = Assignment(
@@ -1005,8 +1123,8 @@ def test_candidate_limit_uses_weekly_fallback_when_safe(monkeypatch) -> None:
     assert sum(len(check_hard_constraints(item, [])) for item in schedule) == 0
 
 
-def test_candidate_limit_ignores_fast_precheck_rejections(monkeypatch) -> None:
-    """Obviously occupied candidates should not consume the candidate-pattern budget."""
+def test_candidate_limit_counts_fast_precheck_rejections(monkeypatch) -> None:
+    """Every compatible room/day/start pattern examined should consume the demo budget."""
     from generator import scheduler
 
     monkeypatch.setattr(scheduler, "VALID_DAYS", ["Monday"])
@@ -1019,10 +1137,12 @@ def test_candidate_limit_ignores_fast_precheck_rejections(monkeypatch) -> None:
     schedule = scheduler.generate_schedule([first, second], rooms, max_candidate_patterns=1)
 
     scheduled = [item for item in schedule if item.room is not None and item.timeslot is not None]
-    assert len(scheduled) == 2
+    assert len(scheduled) == 1
     assert scheduled[0].room.room_id == "R1"
-    assert scheduled[1].room.room_id == "R2"
-    assert count_hard_violations(schedule) == 0
+    unscheduled = [item for item in schedule if item.room is None or item.timeslot is None]
+    assert len(unscheduled) == 1
+    assert scheduler.MAX_CANDIDATE_PATTERN_LIMIT_REASON in unscheduled[0].hard_violations
+    assert count_hard_violations(scheduled) == 0
 
 
 def test_retry_budget_skips_candidate_limit_placeholders(monkeypatch) -> None:

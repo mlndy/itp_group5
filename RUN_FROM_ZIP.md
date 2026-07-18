@@ -70,7 +70,13 @@ The **Engineering Timetable Scheduler** window should open.
 3. Generate the Engineering timetable.
 4. Review the proposed timetable, Template 2 output, visual timetables and
    exception reports.
-5. Resolve source-data issues and rerun before approving anything for upload.
+5. Open **Resolve Exceptions & Check Upload**. Correct source-data issues in
+   the authoritative workbook; pending scheduling repairs may be accepted only
+   after staff review and entry of an approver.
+6. To apply accepted repairs, start a fresh run and select the saved resolution
+   workbook under **Approved Repairs (Optional)**. Edited, stale or hard-unsafe
+   proposals are rejected and recorded in **Repair Application Audit**.
+7. Review the new evidence before approving anything for upload.
 
 The strict Template 2 output is written to:
 
@@ -107,7 +113,7 @@ From the extracted folder:
 Expected result:
 
 ```text
-344 passed
+385 passed
 ```
 
 Known openpyxl data-validation warnings do not indicate test failures.
